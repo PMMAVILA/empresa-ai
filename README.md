@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 6 completo (esquema de negocio)
+## Estado actual: Paso 7a completo (UI de clientes/proveedores/productos)
 
 Completado:
 
@@ -48,15 +48,21 @@ Completado:
       `transaction_items`, `payments`, `inventory`,
       `inventory_movements`), todas con el patrón del Paso 5 aplicado
       mecánicamente (triggers + 4 policies cada una — 40 policies en
-      total, verificadas). Todavía **sin UI** — eso es el Paso 7,
-      próxima pasada.
+      total, verificadas).
+- [x] UI de datos maestros (Paso 7a): lista + alta de clientes,
+      proveedores y productos en `/dashboard/org/[id]/{customers,
+      suppliers,products}` — probado en el navegador con datos reales,
+      `created_by`/`organization_id` confirmados correctos en la base.
+      Sin edición/borrado todavía (mismo criterio que el Paso 4).
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
 
+- Edición/borrado de clientes, proveedores, productos (refinamiento)
 - Edición de rol / expulsión de miembros / invitación a no-registrados
   / reseteo de contraseña / OAuth social (refinamientos posteriores)
-- UI de ingresos/egresos/clientes/proveedores/inventario (Paso 7)
+- UI de ingresos/egresos e inventario (Paso 7b — transacciones con
+  líneas de detalle, más compleja)
 - Storage de documentos y fotos (Paso 8)
 - Auditoría (Paso 9)
 - API interna de herramientas del agente (Paso 10)

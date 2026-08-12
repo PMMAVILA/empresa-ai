@@ -48,6 +48,18 @@ export default async function OrgMembersPage({
         <h1 className="text-xl font-semibold">{org.name}</h1>
       </div>
 
+      <div className="flex gap-4 text-sm">
+        <Link href={`/dashboard/org/${params.id}/customers`} className="underline">
+          Clientes
+        </Link>
+        <Link href={`/dashboard/org/${params.id}/suppliers`} className="underline">
+          Proveedores
+        </Link>
+        <Link href={`/dashboard/org/${params.id}/products`} className="underline">
+          Productos
+        </Link>
+      </div>
+
       {searchParams.error && (
         <p className="text-sm text-red-600 max-w-md text-center">
           {searchParams.error}
