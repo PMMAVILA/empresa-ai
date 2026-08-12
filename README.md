@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 5 completo (patrón de aislamiento multi-tenant)
+## Estado actual: Paso 6 completo (esquema de negocio)
 
 Completado:
 
@@ -43,13 +43,20 @@ Completado:
       "Patrón de tablas de negocio" más abajo. Verificado con una tabla
       temporal (creada y borrada en la misma verificación).
 
+- [x] Esquema de negocio (Paso 6): 10 tablas (`units`, `categories`,
+      `products`, `customers`, `suppliers`, `transactions`,
+      `transaction_items`, `payments`, `inventory`,
+      `inventory_movements`), todas con el patrón del Paso 5 aplicado
+      mecánicamente (triggers + 4 policies cada una — 40 policies en
+      total, verificadas). Todavía **sin UI** — eso es el Paso 7,
+      próxima pasada.
+
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
 
 - Edición de rol / expulsión de miembros / invitación a no-registrados
   / reseteo de contraseña / OAuth social (refinamientos posteriores)
-- Esquema de base de datos de negocio (Paso 6)
-- Ingresos/egresos/clientes/proveedores/inventario (Paso 7)
+- UI de ingresos/egresos/clientes/proveedores/inventario (Paso 7)
 - Storage de documentos y fotos (Paso 8)
 - Auditoría (Paso 9)
 - API interna de herramientas del agente (Paso 10)
