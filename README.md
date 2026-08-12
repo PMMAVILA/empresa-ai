@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 3 completo (Autenticación)
+## Estado actual: Paso 4 completo (Organizaciones y miembros)
 
 Completado:
 
@@ -21,15 +21,27 @@ Completado:
       confirmación por email, login, logout.
 - [x] `middleware.ts` refresca la sesión y protege `/dashboard`.
 - [x] Tabla `public.profiles` poblada automáticamente vía trigger, con
-      RLS (cada usuario solo ve/edita su propia fila).
-- [x] `get_advisors` (security) limpio — sin warnings pendientes.
+      RLS (cada usuario ve su propio perfil y el de compañeros de
+      organización compartida).
+- [x] `organizations` + `organization_members` con roles fijos (owner,
+      admin, manager, accountant, employee, viewer). Creación de
+      organización y alta de miembros solo vía funciones `SECURITY
+      DEFINER` controladas (`create_organization`,
+      `add_organization_member`) — sin INSERT/UPDATE directo para el
+      cliente. Helpers de RLS (`is_org_member`, `is_org_admin`) viven
+      en un schema `private` no expuesto por la API.
+- [x] `get_advisors` (security) limpio — solo warnings esperados
+      (las dos funciones RPC intencionalmente invocables por usuarios
+      autenticados, y el toggle general de "Leaked Password
+      Protection" pendiente de activar manualmente en el dashboard).
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
 
-- Organizaciones y membresías (Paso 4)
-- RLS multi-tenant por `organization_id` (Paso 5)
-- Reseteo de contraseña / OAuth social (refinamientos posteriores)
+- RLS multi-tenant genérico por `organization_id` para tablas de
+  negocio (Paso 5)
+- Edición de rol / expulsión de miembros / invitación a no-registrados
+  / reseteo de contraseña / OAuth social (refinamientos posteriores)
 - Esquema de base de datos de negocio (Paso 6)
 - Ingresos/egresos/clientes/proveedores/inventario (Paso 7)
 - Storage de documentos y fotos (Paso 8)
