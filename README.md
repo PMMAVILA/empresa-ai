@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 4 completo (Organizaciones y miembros)
+## Estado actual: Paso 5 completo (patrón de aislamiento multi-tenant)
 
 Completado:
 
@@ -35,11 +35,17 @@ Completado:
       autenticados, y el toggle general de "Leaked Password
       Protection" pendiente de activar manualmente en el dashboard).
 
+- [x] Patrón reusable de aislamiento multi-tenant (Paso 5): triggers
+      genéricos `private.handle_business_insert`/`handle_business_update`
+      (autocompletan `created_by`/`updated_by`/`created_at`/`updated_at`,
+      y bloquean cambiar `organization_id`/`created_by`/`created_at`
+      después de creada la fila) + las 4 policies RLS estándar — ver
+      "Patrón de tablas de negocio" más abajo. Verificado con una tabla
+      temporal (creada y borrada en la misma verificación).
+
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
 
-- RLS multi-tenant genérico por `organization_id` para tablas de
-  negocio (Paso 5)
 - Edición de rol / expulsión de miembros / invitación a no-registrados
   / reseteo de contraseña / OAuth social (refinamientos posteriores)
 - Esquema de base de datos de negocio (Paso 6)
@@ -78,3 +84,48 @@ Site URL/Redirect URLs en el dashboard de Supabase para que coincidan).
   completan cuando se implemente el agente (Paso 11-12).
 
 `.env.local` está en `.gitignore`, nunca se sube al repositorio.
+
+## Patrón de tablas de negocio
+
+Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,
+`transactions`, `products`, etc.) debe seguir esta receta para heredar
+el aislamiento multi-tenant automáticamente:
+
+```sql
+create table public.<tabla> (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id),
+  -- columnas propias de la tabla acá --
+  created_at timestamptz,
+  updated_at timestamptz,
+  created_by uuid,
+  updated_by uuid
+  -- agregar deleted_at/version/status cuando corresponda --
+);
+
+create trigger set_business_insert before insert on public.<tabla>
+  for each row execute function private.handle_business_insert();
+create trigger set_business_update before update on public.<tabla>
+  for each row execute function private.handle_business_update();
+
+alter table public.<tabla> enable row level security;
+
+create policy "org members can read" on public.<tabla>
+  for select using (private.is_org_member(organization_id));
+create policy "org members can insert" on public.<tabla>
+  for insert with check (private.is_org_member(organization_id));
+create policy "org members can update" on public.<tabla>
+  for update using (private.is_org_member(organization_id))
+  with check (private.is_org_member(organization_id));
+create policy "org admins can delete" on public.<tabla>
+  for delete using (private.is_org_admin(organization_id));
+```
+
+Los triggers (`private.handle_business_insert`/`handle_business_update`)
+autocompletan las columnas de auditoría y bloquean que un `UPDATE`
+cambie `organization_id`, `created_by` o `created_at` — así ningún
+registro puede "moverse" a otra organización. Borrado restringido a
+owner/admin; lectura/creación/edición para cualquier miembro (sin
+permisos granulares por módulo todavía — eso es una tabla
+`permissions`/`role_permissions` que se agrega recién cuando haga
+falta, no antes).
