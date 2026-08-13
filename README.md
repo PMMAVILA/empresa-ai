@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Sub-pasada 5 completa (flujo guiado de correo + firma enriquecida)
+## Estado actual: Sub-pasada 6 completa (tablas reales en el chat)
 
 Completado:
 
@@ -260,6 +260,27 @@ Completado:
       de `text/plain` a `text/html` para poder mostrar el formato.
       Verificado en el navegador con una firma real (imagen + negrita
       + color) y un envío real recibido con todo renderizado bien.
+
+- [x] Tablas reales en el chat (Sub-pasada 6): el chat solo podía
+      mostrar texto plano — ante pedidos como "dame el detalle en un
+      cuadro" el asistente respondía vago, porque no tenía dónde poner
+      datos estructurados. La respuesta del endpoint
+      (`app/api/org/[id]/chat/route.ts`) ahora puede incluir un campo
+      `table` opcional (`{columns, rows}`) armado directamente del
+      resultado CRUDO de la última herramienta de lectura ejecutada
+      (`find_*`, `get_inventory_status`, etc.) — nunca reconstruido
+      por el LLM, mismo criterio que el resto del proyecto de no
+      confiarle al modelo datos que tienen que ser exactos. El chat
+      (`app/dashboard/org/[id]/chat/page.tsx`) la renderiza como una
+      tabla HTML real debajo de la respuesta hablada. Bug real
+      encontrado y corregido en el camino: el campo `table` se
+      guardaba en el historial del lado del cliente para poder
+      mostrarlo, pero ese mismo historial se reenvía tal cual en cada
+      pedido nuevo a los proveedores de IA — Groq y Mistral rechazaban
+      el pedido entero por un campo que no reconocían en su esquema de
+      mensajes. Se corrigió mandándoles solo `role`/`content`, tanto
+      del lado del cliente como, por las dudas, también del servidor.
+      Verificado en el navegador con datos reales de un cliente.
 
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,

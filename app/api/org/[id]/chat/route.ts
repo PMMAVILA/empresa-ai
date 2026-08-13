@@ -93,6 +93,23 @@ function sanitizeForConfirmation(value: unknown): unknown {
   return value;
 }
 
+type TableData = { columns: string[]; rows: Record<string, unknown>[] };
+
+// El chat solo podía mostrar texto plano — cuando el usuario pedía
+// "dame el detalle en un cuadro" no había forma real de hacerlo, y el
+// modelo respondía vago porque no tenía dónde poner los datos. Esto
+// arma una tabla real a partir del resultado CRUDO de una herramienta
+// de lectura (no de lo que el LLM diga) — misma lógica que ya usamos
+// para no confiar en el LLM con datos que deben ser exactos.
+function toTableData(value: unknown): TableData | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  if (typeof value[0] !== "object" || value[0] === null) return null;
+  const columns = Array.from(
+    new Set(value.flatMap((row) => Object.keys(row as Record<string, unknown>)))
+  );
+  return { columns, rows: value as Record<string, unknown>[] };
+}
+
 // Red de seguridad general: a veces el modelo, confundido, devuelve
 // texto que imita la forma de un tool-call (JSON crudo, "tool":,
 // <TOOLCALL>..., <function(...)=...>...) en vez de lenguaje natural
@@ -144,7 +161,15 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   }
 
   const { message, history = [] } = await req.json();
-  const messages: ChatMessage[] = [...history, { role: "user", content: message }];
+  // El frontend guarda un campo extra "table" en sus mensajes (para
+  // mostrar la tabla en pantalla) — los proveedores de IA rechazan
+  // cualquier campo que no reconozcan en su esquema de mensajes, así
+  // que acá se manda solo role/content, pase lo que pase del lado del
+  // cliente.
+  const cleanHistory: ChatMessage[] = (history as { role: string; content: string }[]).map(
+    ({ role, content }) => ({ role: role as ChatMessage["role"], content })
+  );
+  const messages: ChatMessage[] = [...cleanHistory, { role: "user", content: message }];
 
   const ORCHESTRATOR_SYSTEM = `Sos el asistente de voz de "${org.name}", una plataforma
 empresarial.
@@ -201,6 +226,11 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
   // (ej. "piero@example.com").
   const knownRealEmails = new Set<string>();
 
+  // Última tabla real vista en este pedido (resultado crudo de una
+  // herramienta de lectura) — se adjunta a la respuesta final si el
+  // último paso fue justamente mostrar esos datos.
+  let lastTable: TableData | null = null;
+
   try {
     let convo: ChatMessage[] = messages;
 
@@ -243,6 +273,7 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
         // modelo ya terminó la cadena y esto es su respuesta final.
         return Response.json({
           reply: safeReply(decision?.content, "Listo, hecho."),
+          ...(lastTable ? { table: lastTable } : {}),
         });
       }
 
@@ -393,6 +424,7 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
           .join(", ");
         return Response.json({
           reply: `Encontré varios resultados: ${options}. ¿A cuál te referís?`,
+          table: toTableData(sanitizedResult.data),
         });
       }
 
@@ -433,11 +465,15 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
       }
 
       // Fue una búsqueda/consulta de solo lectura, sin efecto real —
-      // es seguro encadenar otro paso. No se reinyecta el JSON crudo
-      // de "decision" (con el tool_call) como si fuera un mensaje de
-      // chat real — un modelo chico se puede confundir y repetirlo
-      // tal cual. Se describe en una sola línea de texto plano, con
-      // el resultado REAL, qué pasó.
+      // es seguro encadenar otro paso. Se guarda la tabla real (no lo
+      // que el LLM diga) por si el turno termina describiendo
+      // justamente este resultado.
+      lastTable = toTableData(sanitizedResult.data) ?? lastTable;
+
+      // No se reinyecta el JSON crudo de "decision" (con el tool_call)
+      // como si fuera un mensaje de chat real — un modelo chico se
+      // puede confundir y repetirlo tal cual. Se describe en una sola
+      // línea de texto plano, con el resultado REAL, qué pasó.
       convo = [
         ...convo,
         {
