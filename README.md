@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 7a completo (UI de clientes/proveedores/productos)
+## Estado actual: Paso 7 completo (MVP de negocio funcional)
 
 Completado:
 
@@ -54,15 +54,33 @@ Completado:
       suppliers,products}` — probado en el navegador con datos reales,
       `created_by`/`organization_id` confirmados correctos en la base.
       Sin edición/borrado todavía (mismo criterio que el Paso 4).
+- [x] Transacciones, pagos e inventario (Paso 7b): ingresos/egresos con
+      líneas de detalle dinámicas (`NewTransactionForm.tsx` — primer
+      componente cliente con estado del proyecto), total calculado
+      server-side vía RPC `create_transaction` (atómica, sin
+      SECURITY DEFINER — respeta la RLS del usuario que llama).
+      Detalle de transacción con registro de pagos. Inventario con
+      registro de movimientos (entrada/salida/ajuste) que actualiza el
+      stock automáticamente vía trigger. Todo probado en el navegador
+      con datos reales (2 líneas en una misma transacción confirmadas
+      en la base, secuencia in/out/adjustment de stock verificada
+      paso a paso).
+
+Con esto, las primeras 9 casillas del MVP (sección 41) están
+funcionales de punta a punta: auth, organizaciones, clientes,
+proveedores, productos, ingresos, egresos e inventario básico.
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
 
-- Edición/borrado de clientes, proveedores, productos (refinamiento)
+- Edición/borrado de clientes, proveedores, productos, transacciones
+  (refinamiento)
+- Categorías/unidades (sin UI todavía — por eso esos selectores no
+  aparecen en los formularios de producto/transacción)
+- Vincular automáticamente egresos con movimientos de inventario
+  (decisión de lógica de negocio pendiente)
 - Edición de rol / expulsión de miembros / invitación a no-registrados
   / reseteo de contraseña / OAuth social (refinamientos posteriores)
-- UI de ingresos/egresos e inventario (Paso 7b — transacciones con
-  líneas de detalle, más compleja)
 - Storage de documentos y fotos (Paso 8)
 - Auditoría (Paso 9)
 - API interna de herramientas del agente (Paso 10)

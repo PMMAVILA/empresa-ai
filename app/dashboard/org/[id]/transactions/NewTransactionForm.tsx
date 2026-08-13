@@ -1,0 +1,149 @@
+"use client";
+
+import { useState } from "react";
+import { createTransaction } from "./actions";
+
+type Option = { id: string; name: string };
+
+export default function NewTransactionForm({
+  orgId,
+  customers,
+  suppliers,
+  products,
+}: {
+  orgId: string;
+  customers: Option[];
+  suppliers: Option[];
+  products: Option[];
+}) {
+  const [type, setType] = useState<"income" | "expense">("expense");
+  const [rows, setRows] = useState<number[]>([0]);
+  const [nextRowId, setNextRowId] = useState(1);
+
+  return (
+    <form
+      action={createTransaction.bind(null, orgId)}
+      className="flex flex-col gap-2 border-t pt-3 mt-2"
+    >
+      <div className="flex gap-3 text-sm">
+        <label className="flex items-center gap-1">
+          <input
+            type="radio"
+            name="type"
+            value="expense"
+            checked={type === "expense"}
+            onChange={() => setType("expense")}
+          />
+          Egreso
+        </label>
+        <label className="flex items-center gap-1">
+          <input
+            type="radio"
+            name="type"
+            value="income"
+            checked={type === "income"}
+            onChange={() => setType("income")}
+          />
+          Ingreso
+        </label>
+      </div>
+
+      {type === "expense" ? (
+        <select name="supplier_id" className="border rounded px-3 py-2 text-sm">
+          <option value="">-- proveedor (opcional) --</option>
+          {suppliers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <select name="customer_id" className="border rounded px-3 py-2 text-sm">
+          <option value="">-- cliente (opcional) --</option>
+          {customers.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      )}
+
+      <input
+        name="transaction_date"
+        type="date"
+        required
+        className="border rounded px-3 py-2 text-sm"
+      />
+      <input
+        name="description"
+        placeholder="Descripción"
+        className="border rounded px-3 py-2 text-sm"
+      />
+
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-gray-500">Líneas</p>
+        {rows.map((rowId) => (
+          <div key={rowId} className="flex flex-col gap-1 border rounded p-2">
+            <select name="product_id" className="border rounded px-2 py-1 text-sm">
+              <option value="">-- sin producto --</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <input
+              name="item_description"
+              placeholder="Descripción de la línea"
+              className="border rounded px-2 py-1 text-sm"
+            />
+            <div className="flex gap-2">
+              <input
+                name="quantity"
+                type="number"
+                step="0.01"
+                placeholder="Cantidad"
+                defaultValue={1}
+                className="border rounded px-2 py-1 text-sm flex-1"
+              />
+              <input
+                name="unit_price"
+                type="number"
+                step="0.01"
+                placeholder="Precio unitario"
+                defaultValue={0}
+                className="border rounded px-2 py-1 text-sm flex-1"
+              />
+            </div>
+            {rows.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setRows(rows.filter((id) => id !== rowId))}
+                className="text-xs text-red-600 self-start"
+              >
+                Quitar línea
+              </button>
+            )}
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            setRows([...rows, nextRowId]);
+            setNextRowId(nextRowId + 1);
+          }}
+          className="text-xs underline self-start"
+        >
+          + Agregar línea
+        </button>
+      </div>
+
+      <button
+        type="submit"
+        className="bg-black text-white rounded px-3 py-2 text-sm mt-2"
+      >
+        Crear transacción
+      </button>
+    </form>
+  );
+}

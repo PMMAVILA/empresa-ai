@@ -1,0 +1,65 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export async function createTransaction(orgId: string, formData: FormData) {
+  const supabase = await createClient();
+
+  const productIds = formData.getAll("product_id") as string[];
+  const itemDescriptions = formData.getAll("item_description") as string[];
+  const quantities = formData.getAll("quantity") as string[];
+  const unitPrices = formData.getAll("unit_price") as string[];
+
+  const items = productIds.map((productId, i) => ({
+    product_id: productId || null,
+    description: itemDescriptions[i] || null,
+    quantity: Number(quantities[i] || 0),
+    unit_price: Number(unitPrices[i] || 0),
+  }));
+
+  const { error } = await supabase.rpc("create_transaction", {
+    org_id: orgId,
+    p_type: formData.get("type") as string,
+    p_customer_id: (formData.get("customer_id") as string) || null,
+    p_supplier_id: (formData.get("supplier_id") as string) || null,
+    p_transaction_date: formData.get("transaction_date") as string,
+    p_description: (formData.get("description") as string) || null,
+    p_items: items,
+  });
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/transactions?error=` +
+        encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/transactions`);
+}
+
+export async function addPayment(
+  orgId: string,
+  txId: string,
+  formData: FormData
+) {
+  const supabase = await createClient();
+
+  const { error } = await supabase.from("payments").insert({
+    organization_id: orgId,
+    transaction_id: txId,
+    amount: Number(formData.get("amount")),
+    payment_date: formData.get("payment_date") as string,
+    method: (formData.get("method") as string) || null,
+  });
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/transactions/${txId}?error=` +
+        encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/transactions/${txId}`);
+}
