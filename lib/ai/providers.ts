@@ -98,6 +98,52 @@ export async function callGemini(system: string, messages: ChatMessage[]) {
   return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
 }
 
+// Gemini vision (Paso 14, OCR/visión) — implementa AIProvider.vision()
+// de lib/ai/provider.ts. Reutiliza GEMINI_API_KEY, sin cuenta ni
+// tarjeta nueva (mismo criterio de "gratis sin tarjeta" que descartó
+// Cerebras/SambaNova en Sub-pasada 4). La API de Gemini no acepta una
+// URL externa arbitraria como imagen (solo `fileData` con un URI
+// propio de Google, o `inlineData` en base64) — por eso acá se
+// descarga el archivo desde la signed URL de Storage y se manda como
+// base64. El archivo nunca sale de este servidor hacia otro lado más
+// que Gemini.
+async function fetchAsBase64(url: string): Promise<{ data: string; mimeType: string }> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
+  if (!res.ok) {
+    throw new Error(`No se pudo descargar el archivo para OCR: ${res.status}`);
+  }
+  const mimeType = res.headers.get("content-type") || "image/jpeg";
+  const bytes = await res.arrayBuffer();
+  return { data: Buffer.from(bytes).toString("base64"), mimeType };
+}
+
+export async function callGeminiVision(imageUrl: string, prompt: string): Promise<string> {
+  const { data, mimeType } = await fetchAsBase64(imageUrl);
+  const model = process.env.GEMINI_VISION_MODEL || process.env.GEMINI_MODEL || "gemini-3.6-flash";
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: prompt }, { inlineData: { mimeType, data } }],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Gemini vision respondió ${res.status}: ${await res.text()}`);
+  }
+  const json = await res.json();
+  const parts = json.candidates?.[0]?.content?.parts ?? [];
+  return parts.map((p: { text?: string }) => p.text ?? "").join("");
+}
+
 // --- Orquestador con tool-calling real, y failover entre proveedores ---
 //
 // Cada uno de estos tres tiene su propia cuota (API/cuenta propia,

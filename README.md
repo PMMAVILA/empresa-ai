@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Sub-pasada 8 completa (edición/borrado de registros)
+## Estado actual: Paso 14 completo (OCR/visión)
 
 Completado:
 
@@ -326,13 +326,36 @@ Completado:
       Verificado en el navegador con las 6 entidades, incluyendo el
       caso de bloqueo por integridad referencial.
 
+- [x] OCR/visión (Paso 14): botón "Extraer datos con IA" en
+      `/dashboard/org/[id]/documents` — lee una factura/boleta/recibo
+      subida y propone `document_type`/`provider`/`document_number`/
+      `issue_date`/`due_date`/`currency`/`total` (columnas nuevas en
+      `documents`, sección 16 de la spec). `AIProvider.vision()`
+      (`lib/ai/provider.ts`) implementado en `lib/ai/providers.ts` vía
+      Gemini (reutiliza `GEMINI_API_KEY`, gratis, sin cuenta nueva —
+      `gemini-3.6-flash` ya soporta imágenes). La API de Gemini no
+      acepta una URL externa como imagen, así que el servidor descarga
+      el archivo desde la signed URL de Storage y lo manda en base64
+      (`inlineData`), nunca sale hacia otro lado. Nada se guarda solo:
+      el resultado queda en `pending_document_extractions` (mismo
+      criterio que `pending_email_previews` de Sub-pasada 5) hasta que
+      el usuario revisa/corrige los campos en un formulario y confirma
+      — recién ahí se escribe `documents` de verdad (auditoría del
+      Paso 9 lo cubre sin código extra). Si el modelo no devuelve JSON
+      válido o el documento es ilegible, mensaje honesto en vez de
+      inventar un dato (`lib/ai/vision.ts`, mismo criterio de
+      `safeReply()`). Deliberadamente no se tocó `create_customer`-style
+      duplicidad de facturas todavía — eso es el Paso 15, que ahora
+      puede apoyarse en estos campos. Verificado con una factura real
+      subida en el navegador.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
-documentos/fotos (sin OCR todavía), y auditoría completa de todos los
-cambios — con el catálogo de herramientas (10 de negocio + 3 de
-Google), identidad visual unificada, y ahora también voz, todo listo
-para conectarse en el agente real.
+documentos/fotos (con OCR — casilla 12 también), y auditoría completa
+de todos los cambios — con el catálogo de herramientas (10 de negocio
++ 3 de Google), identidad visual unificada, y voz, todo listo para
+conectarse en el agente real.
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
@@ -347,15 +370,12 @@ propio plan aprobado):
   (decisión de lógica de negocio pendiente)
 - Edición de rol / expulsión de miembros / invitación a no-registrados
   / reseteo de contraseña / OAuth social (refinamientos posteriores)
-- OCR/extracción de datos de documentos (Paso 14) — campos como
-  `provider`/`document_number`/`total`/`extracted_data` se agregan a
-  `documents` recién ahí
 - Pantalla principal con el Núcleo animado de Crysis + widgets de
   negocio con datos reales (ingresos/egresos del mes, clientes, stock
   bajo, últimas transacciones) — su lugar original en el roadmap,
   Paso 17-18, reemplazando `/dashboard/org/[id]`. Decidido con el
   usuario mantenerlo ahí y no adelantarlo.
-- Todo lo demás: OCR, deduplicación, búsqueda semántica, dashboard,
+- Todo lo demás: deduplicación completa, búsqueda semántica, dashboard,
   widgets, reportes, alertas, tareas, memoria, Freemium, comunidad,
   WhatsApp.
 
@@ -384,8 +404,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 11 | Crear agente IA | ✅ Avanzado (`Sub-pasada 4`, orquestador real) |
 | 12 | Conectar herramientas del agente con la BD | ✅ Avanzado (`Sub-pasada 4`, 13 herramientas conectadas) |
 | 13 | Crear entrada conversacional | ✅ Avanzado (texto + voz, `Sub-pasada 3`+`4`; confirmación real antes de ejecutar, no el pipeline formal de Intent/Entity Detection de la sección 12, pero cumple el objetivo) |
-| 14 | OCR/visión | ⬜ Pendiente |
-| 15 | Deduplicación | ⬜ Pendiente (solo existe una versión mínima: chequeo de nombre duplicado en `create_customer`/`create_supplier`/`create_product`, `Sub-pasada 4` — no el sistema de la sección 15 con hash/número de comprobante/monto, que depende de OCR) |
+| 14 | OCR/visión | ✅ Avanzado (`Paso 14`, extracción vía Gemini con confirmación del usuario) |
+| 15 | Deduplicación | ⬜ Pendiente (solo existe una versión mínima: chequeo de nombre duplicado en `create_customer`/`create_supplier`/`create_product`, `Sub-pasada 4` — ahora que el Paso 14 ya deja `document_number`/`total`/`issue_date` en `documents`, el sistema completo de la sección 15 puede apoyarse en esos campos) |
 | 16 | Búsqueda semántica | ⬜ Pendiente |
 | 17 | Dashboard | ⬜ Pendiente |
 | 18 | Widgets | ⬜ Pendiente |
@@ -417,8 +437,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 
 ### Conteo total (38 puntos)
 
-- **Avanzados: 21** (Pasos 1–13 de la spec + las 8 Sub-pasadas)
-- **Pendientes: 17** (Pasos 14–30 de la spec)
+- **Avanzados: 22** (Pasos 1–14 de la spec + las 8 Sub-pasadas)
+- **Pendientes: 16** (Pasos 15–30 de la spec)
 
 ## Instalar y correr
 
