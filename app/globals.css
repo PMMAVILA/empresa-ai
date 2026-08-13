@@ -6,3 +6,36 @@ html,
 body {
   height: 100%;
 }
+
+@layer base {
+  body {
+    @apply bg-core-bg text-core-nucleus;
+  }
+
+  a {
+    @apply text-core-amber underline-offset-2 transition-colors hover:text-core-orange;
+  }
+
+  input,
+  select,
+  textarea {
+    @apply bg-core-panel text-core-nucleus border-core-amber/25 rounded-md px-3 py-2;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-core-nucleus/40;
+  }
+
+  h1 {
+    font-family: var(--font-display);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Sub-pasada 1 completa (Google por usuario + email/calendario)
+## Estado actual: Sub-pasada 2 completa (rediseño visual unificado)
 
 Completado:
 
@@ -127,12 +127,26 @@ Completado:
       un form HTML, el schema de zod esperaba `number`; se corrigió
       con `z.coerce.number()`).
 
+- [x] Rediseño visual unificado (Sub-pasada 2): paleta ámbar/naranja de
+      Crysis (`core.bg/panel/nucleus/amber/orange/spark/ghost` en
+      `tailwind.config.ts`) aplicada a **todo** el proyecto sin editar
+      ninguna de las ~16 páginas existentes — se logró remapeando los
+      tokens de Tailwind que el código ya usaba (`gray-500`,
+      `red-600`, `bg-black`+`text-white`, `border` sin color) más 3
+      reglas de `@layer base` en `globals.css` (fondo/texto del
+      `body`, color de los links, y fondo oscuro para
+      `input`/`select`/`textarea`, que si no quedaban blancos por
+      defecto del navegador). Tipografía de título (`Space Grotesk`,
+      la misma que Crysis) vía una regla `h1` en base, también sin
+      tocar páginas. Confirmado visualmente en el navegador.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
 documentos/fotos (sin OCR todavía), y auditoría completa de todos los
-cambios — y ahora además existe el catálogo de herramientas (10 de
-negocio + 3 de Google) listo para conectar el agente real.
+cambios — con el catálogo de herramientas (10 de negocio + 3 de
+Google) listo para conectar el agente real, y ahora con identidad
+visual unificada.
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
@@ -152,9 +166,7 @@ propio plan aprobado):
 - OCR/extracción de datos de documentos (Paso 14) — campos como
   `provider`/`document_number`/`total`/`extracted_data` se agregan a
   `documents` recién ahí
-- Rediseño visual unificado (tema Crysis vía Tailwind) — próxima
-  sub-pasada
-- Voz (STT/TTS) — sub-pasada después del rediseño visual
+- Voz (STT/TTS) — próxima sub-pasada
 - Agente IA real conectado a los proveedores, invocando el catálogo
   completo de herramientas desde una conversación — última sub-pasada
   del bloque de IA
@@ -196,6 +208,19 @@ Site URL/Redirect URLs en el dashboard de Supabase para que coincidan).
   el token se guarda por usuario en `user_integrations`.
 
 `.env.local` está en `.gitignore`, nunca se sube al repositorio.
+
+## Tema visual
+
+Paleta ámbar/naranja de Crysis (`core.*` en `tailwind.config.ts`),
+aplicada a todo el proyecto **remapeando** los tokens de Tailwind que
+el código ya usaba (`gray-500`, `red-600`, `bg-black`/`text-white`,
+`border` sin color explícito) en vez de tocar cada página. Reglas
+adicionales en `@layer base` de `app/globals.css` (fondo/color del
+`body`, color de los links, fondo oscuro de `input`/`select`/
+`textarea`). Al escribir código nuevo: seguir usando esos mismos
+tokens genéricos (`text-gray-500`, `border`, `bg-black text-white`
+para el botón primario) en vez de los colores `core-*` directo, así
+todo queda consistente con una sola fuente de verdad en el config.
 
 ## Patrón de tablas de negocio
 
