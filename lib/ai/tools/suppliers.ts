@@ -18,6 +18,23 @@ export const createSupplier: AgentTool<z.infer<typeof createSupplierSchema>> = {
     const parsed = createSupplierSchema.parse(input);
     await assertRole(context, this.requiredRoles);
 
+    // Evita duplicar un proveedor que ya existe (ej. el modelo confunde
+    // "buscar" con "crear"). .limit(1) en vez de .maybeSingle(): si ya
+    // hay duplicados viejos, .maybeSingle() tiraría error por "más de
+    // una fila".
+    const { data: existing } = await context.supabase
+      .from("suppliers")
+      .select("id, name")
+      .eq("organization_id", context.organizationId)
+      .ilike("name", parsed.name)
+      .limit(1);
+    if (existing && existing.length > 0) {
+      return {
+        success: false,
+        error: `Ya existe un proveedor llamado "${existing[0].name}" — buscalo en vez de crear uno nuevo.`,
+      };
+    }
+
     const { data, error } = await context.supabase
       .from("suppliers")
       .insert({ organization_id: context.organizationId, ...parsed })

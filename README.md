@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Sub-pasada 3 completa (voz — infraestructura)
+## Estado actual: Sub-pasada 4 completa (agente orquestador — bloque de IA cerrado)
 
 Completado:
 
@@ -150,6 +150,54 @@ Completado:
       en Crysis). Sin UI de conversación todavía donde usarlo — se
       conecta en la última sub-pasada (agente orquestador).
 
+- [x] Agente orquestador real + pantalla de chat con voz (Sub-pasada 4,
+      cierre del bloque de IA): `/dashboard/org/[id]/chat` conecta el
+      catálogo completo de 13 herramientas (10 de negocio + 3 de
+      Google) con voz (Sub-pasada 3) en una conversación real.
+      Encontrado y corregido en vivo, con datos reales (no en el
+      código, en uso real) — cada uno un bug de **confianza**, no solo
+      técnico:
+      - El orquestador original (OpenRouter, modelo gratis) confirmaba
+        acciones sin ejecutarlas y se quedó sin cupo (50 pedidos/día).
+        Reemplazado por una cadena de failover con 4 proveedores
+        propios e independientes — Groq → Nemotron (NVIDIA) → Gemini →
+        Mistral, cada uno con su propia cuota — probados empíricamente
+        con el catálogo real de 13 herramientas (`tool_choice`
+        forzado real, sin corromper acentos en español). Cerebras y
+        SambaNova quedaron afuera: pese a anunciarse "gratis sin
+        tarjeta", ambos terminaron pidiendo método de pago.
+      - `safeReply()`: filtro aplicado a toda respuesta antes de
+        mostrarla — nunca se le muestra al usuario JSON crudo ni texto
+        con forma de tool-call (el modelo a veces lo devuelve como
+        texto plano en vez de estructurado).
+      - Nunca se confirma una acción sin haberla ejecutado de verdad:
+        si `tool.execute()` falla, la respuesta sale de código
+        (`result.success === false`), nunca de una "confirmación" del
+        LLM sobre un resultado que no ocurrió.
+      - Encadenado de pasos con datos reales (`lib/ai/providers.ts` +
+        loop en la ruta del chat, máximo 4 pasos): un pedido como
+        "buscá a Piero y mandale un correo" requiere dos herramientas
+        — buscar primero, actuar después. El modelo no puede inventar
+        un dato (email, teléfono) que no salió de una herramienta
+        real. Una vez que una acción con efecto real (`WRITE_ROLES`,
+        ej. `send_email`) tiene éxito, el turno se cierra ahí —
+        nunca se le da la chance de repetirla (se detectó en vivo:
+        mandó el mismo correo 3 veces seguidas antes del fix).
+      - `create_customer`/`create_supplier`/`create_product` ahora
+        verifican duplicados por nombre antes de insertar — el modelo
+        confundía "buscar" con "crear" y terminó duplicando un cliente
+        real en la base.
+      - Si una búsqueda (`find_*`) devuelve más de un resultado, el
+        agente pregunta cuál en vez de elegir uno solo.
+      - MIME del `Subject` de `send_email` codificado en RFC 2047
+        (`encoded-word`) — sin eso, los acentos llegaban corruptos
+        ("cotizaciÃ³n").
+      Todo verificado con acciones reales: cliente encontrado en la
+      base, correo real recibido con el asunto/acentos correctos,
+      evento de calendario real, y los tres casos de fallo (Google
+      desconectado, nombre ambiguo, proveedor caído) mostrando un
+      mensaje honesto en vez de una confirmación falsa.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -181,9 +229,6 @@ propio plan aprobado):
   bajo, últimas transacciones) — su lugar original en el roadmap,
   Paso 17-18, reemplazando `/dashboard/org/[id]`. Decidido con el
   usuario mantenerlo ahí y no adelantarlo.
-- Agente IA real conectado a los proveedores, invocando el catálogo
-  completo de herramientas desde una conversación — última sub-pasada
-  del bloque de IA
 - Todo lo demás: OCR, deduplicación, búsqueda semántica, dashboard,
   widgets, reportes, alertas, tareas, memoria, Freemium, comunidad,
   WhatsApp.
@@ -209,12 +254,14 @@ Site URL/Redirect URLs en el dashboard de Supabase para que coincidan).
 - `NEXT_PUBLIC_SITE_URL` — usado en el link de confirmación de email;
   debe coincidir con el puerto real y estar en la lista de Redirect
   URLs del dashboard de Supabase (Authentication → URL Configuration).
-- Claves de proveedores de IA (`OPENROUTER_API_KEY`, `GROQ_API_KEY`,
-  `NVIDIA_API_KEY`, `GEMINI_API_KEY`, etc.) — cargadas (mismas que
-  Crysis), se conectan cuando se arme el agente orquestador (última
-  sub-pasada del bloque de IA).
+- Claves de proveedores de IA — el orquestador (`lib/ai/providers.ts`)
+  prueba, en cadena, `GROQ_API_KEY` → `NVIDIA_API_KEY` →
+  `GEMINI_API_KEY` → `MISTRAL_API_KEY` (cada uno con su propia cuota,
+  sin depender de OpenRouter). Ver `.env.local.example` para el
+  detalle de por qué se descartó OpenRouter y qué proveedores se
+  evaluaron.
 - `ELEVENLABS_API_KEY`/`ELEVENLABS_VOICE_ID` — cargadas (mismas que
-  Crysis), se conectan en la sub-pasada de voz.
+  Crysis), conectadas en `/dashboard/org/[id]/chat`.
 - `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` — mismos que Crysis (una
   credencial de Google Cloud, varios Redirect URIs). `GOOGLE_REDIRECT_URI`
   propio de empresa-ai. **No hay `GOOGLE_REFRESH_TOKEN` fijo acá** —

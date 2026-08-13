@@ -7,6 +7,16 @@ import { getUserOAuthClient } from "@/lib/google";
 const NOT_CONNECTED_ERROR =
   "Todavía no conectaste tu cuenta de Google — andá a /dashboard/integrations.";
 
+// Los headers de un email (a diferencia del cuerpo) tienen que ser
+// ASCII puro por estándar (RFC 2822) — un acento suelto en UTF-8 en
+// el Subject se interpreta mal en el cliente de correo (mojibake tipo
+// "cotizaciÃ³n"). RFC 2047 define el formato "encoded-word" para
+// meter texto no-ASCII en un header de forma segura.
+function encodeMimeHeader(text: string) {
+  if (/^[\x00-\x7F]*$/.test(text)) return text;
+  return `=?UTF-8?B?${Buffer.from(text, "utf-8").toString("base64")}?=`;
+}
+
 const sendEmailSchema = z.object({
   to: z.string().email(),
   subject: z.string().min(1),
@@ -29,7 +39,7 @@ export const sendEmail: AgentTool<z.infer<typeof sendEmailSchema>> = {
 
     const gmail = google.gmail({ version: "v1", auth: authClient });
     const raw = Buffer.from(
-      `To: ${parsed.to}\r\nSubject: ${parsed.subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${parsed.body}`
+      `To: ${parsed.to}\r\nSubject: ${encodeMimeHeader(parsed.subject)}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${parsed.body}`
     ).toString("base64url");
 
     try {

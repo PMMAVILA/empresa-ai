@@ -18,6 +18,24 @@ export const createCustomer: AgentTool<z.infer<typeof createCustomerSchema>> = {
     const parsed = createCustomerSchema.parse(input);
     await assertRole(context, this.requiredRoles);
 
+    // Evita duplicar un cliente que ya existe (ej. el modelo confunde
+    // "buscar" con "crear" y termina repitiendo el mismo registro dos
+    // veces) — se corta acá, en código, antes de escribir nada.
+    // .limit(1) en vez de .maybeSingle(): si ya hay duplicados viejos
+    // en la tabla, .maybeSingle() tiraría error por "más de una fila".
+    const { data: existing } = await context.supabase
+      .from("customers")
+      .select("id, name")
+      .eq("organization_id", context.organizationId)
+      .ilike("name", parsed.name)
+      .limit(1);
+    if (existing && existing.length > 0) {
+      return {
+        success: false,
+        error: `Ya existe un cliente llamado "${existing[0].name}" — buscalo en vez de crear uno nuevo.`,
+      };
+    }
+
     const { data, error } = await context.supabase
       .from("customers")
       .insert({ organization_id: context.organizationId, ...parsed })

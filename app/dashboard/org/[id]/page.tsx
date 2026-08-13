@@ -49,6 +49,9 @@ export default async function OrgMembersPage({
       </div>
 
       <div className="flex gap-4 text-sm">
+        <Link href={`/dashboard/org/${params.id}/chat`} className="underline">
+          Hablar con el asistente
+        </Link>
         <Link href={`/dashboard/org/${params.id}/customers`} className="underline">
           Clientes
         </Link>

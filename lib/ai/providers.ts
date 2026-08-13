@@ -1,0 +1,228 @@
+// Conexiones a los cuatro modelos del diseño multi-modelo (mismo
+// patrón que crysis/lib/providers.ts). El orquestador decide si
+// ejecutar una herramienta real o enrutar a Groq/Nemotron/Gemini para
+// charla o preguntas generales.
+import type { ChatMessage } from "./provider";
+import { toGroqTools, toGeminiTools, type OpenAITool } from "./tool-schema";
+
+type ToolChoice = "required" | "auto" | "none";
+
+// Forma normalizada de la decisión del orquestador, sin importar cuál
+// de los tres proveedores terminó respondiendo.
+type OrchestratorMessage = {
+  content: string | null;
+  tool_calls?: { function: { name: string; arguments: string } }[];
+};
+
+async function chatOpenAICompatible(
+  url: string,
+  apiKey: string,
+  model: string,
+  system: string,
+  messages: ChatMessage[],
+  extra: Record<string, unknown> = {}
+) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "system", content: system }, ...messages],
+      ...extra,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`${url} respondió ${res.status}: ${await res.text()}`);
+  }
+  return res.json();
+}
+
+// Groq — llama-3.3-70b-versatile. Charla rápida y cotidiana.
+export async function callGroq(system: string, messages: ChatMessage[]) {
+  const data = await chatOpenAICompatible(
+    "https://api.groq.com/openai/v1/chat/completions",
+    process.env.GROQ_API_KEY!,
+    process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+    system,
+    messages
+  );
+  return data.choices?.[0]?.message?.content ?? "";
+}
+
+// NVIDIA NIM — Nemotron. Razonamiento técnico e instrucciones complejas.
+export async function callNemotron(system: string, messages: ChatMessage[]) {
+  const data = await chatOpenAICompatible(
+    "https://integrate.api.nvidia.com/v1/chat/completions",
+    process.env.NVIDIA_API_KEY!,
+    process.env.NEMOTRON_MODEL!,
+    system,
+    messages
+  );
+  return data.choices?.[0]?.message?.content ?? "";
+}
+
+// Google AI Studio — Gemini. Conocimiento general y contexto largo.
+export async function callGemini(system: string, messages: ChatMessage[]) {
+  const model = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: system }] },
+        contents: messages.map((m) => ({
+          role: m.role === "assistant" ? "model" : "user",
+          parts: [{ text: m.content }],
+        })),
+      }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Gemini respondió ${res.status}: ${await res.text()}`);
+  }
+  const data = await res.json();
+  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+}
+
+// --- Orquestador con tool-calling real, y failover entre proveedores ---
+//
+// Cada uno de estos tres tiene su propia cuota (API/cuenta propia,
+// nada de OpenRouter) — si uno se queda sin cupo o falla, el
+// orquestador pasa al siguiente sin que el cliente note nada. Orden
+// por eficiencia medida (velocidad + confiabilidad empírica):
+// Groq primero, Nemotron (NVIDIA directo) segundo, Gemini tercero.
+
+async function callGroqOrchestrator(
+  system: string,
+  messages: ChatMessage[],
+  tools: OpenAITool[],
+  toolChoice: ToolChoice
+): Promise<OrchestratorMessage> {
+  const data = await chatOpenAICompatible(
+    "https://api.groq.com/openai/v1/chat/completions",
+    process.env.GROQ_API_KEY!,
+    process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+    system,
+    messages,
+    { tools: toGroqTools(tools), tool_choice: toolChoice }
+  );
+  return data.choices?.[0]?.message ?? { content: null };
+}
+
+async function callNemotronOrchestrator(
+  system: string,
+  messages: ChatMessage[],
+  tools: OpenAITool[],
+  toolChoice: ToolChoice
+): Promise<OrchestratorMessage> {
+  const data = await chatOpenAICompatible(
+    "https://integrate.api.nvidia.com/v1/chat/completions",
+    process.env.NVIDIA_API_KEY!,
+    process.env.NEMOTRON_MODEL!,
+    system,
+    messages,
+    { tools, tool_choice: toolChoice }
+  );
+  return data.choices?.[0]?.message ?? { content: null };
+}
+
+async function callMistralOrchestrator(
+  system: string,
+  messages: ChatMessage[],
+  tools: OpenAITool[],
+  toolChoice: ToolChoice
+): Promise<OrchestratorMessage> {
+  const data = await chatOpenAICompatible(
+    "https://api.mistral.ai/v1/chat/completions",
+    process.env.MISTRAL_API_KEY!,
+    process.env.MISTRAL_MODEL || "mistral-large-latest",
+    system,
+    messages,
+    { tools, tool_choice: toolChoice }
+  );
+  return data.choices?.[0]?.message ?? { content: null };
+}
+
+const GEMINI_MODE: Record<ToolChoice, string> = {
+  required: "ANY",
+  auto: "AUTO",
+  none: "NONE",
+};
+
+async function callGeminiOrchestrator(
+  system: string,
+  messages: ChatMessage[],
+  tools: OpenAITool[],
+  toolChoice: ToolChoice
+): Promise<OrchestratorMessage> {
+  const model = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: system }] },
+        contents: messages.map((m) => ({
+          role: m.role === "assistant" ? "model" : "user",
+          parts: [{ text: m.content }],
+        })),
+        tools: toGeminiTools(tools),
+        tool_config: { function_calling_config: { mode: GEMINI_MODE[toolChoice] } },
+      }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Gemini respondió ${res.status}: ${await res.text()}`);
+  }
+  const data = await res.json();
+  const parts = data.candidates?.[0]?.content?.parts ?? [];
+  const functionCalls = parts
+    .filter((p: { functionCall?: unknown }) => p.functionCall)
+    .map((p: { functionCall: { name: string; args: Record<string, unknown> } }) => ({
+      function: {
+        name: p.functionCall.name,
+        arguments: JSON.stringify(p.functionCall.args ?? {}),
+      },
+    }));
+  const text = parts
+    .filter((p: { text?: string }) => typeof p.text === "string")
+    .map((p: { text: string }) => p.text)
+    .join("");
+  return {
+    content: text || null,
+    tool_calls: functionCalls.length ? functionCalls : undefined,
+  };
+}
+
+// Punto de entrada único: intenta cada proveedor en orden y usa el
+// primero que responda. Solo se propaga un error si todos fallan —
+// ahí el llamador (la ruta del chat) corta con un mensaje honesto,
+// sin inventar una confirmación.
+export async function callOrchestrator(
+  system: string,
+  messages: ChatMessage[],
+  tools: OpenAITool[],
+  toolChoice: ToolChoice = "required"
+): Promise<OrchestratorMessage> {
+  const chain: [string, typeof callGroqOrchestrator][] = [
+    ["Groq", callGroqOrchestrator],
+    ["Nemotron", callNemotronOrchestrator],
+    ["Gemini", callGeminiOrchestrator],
+    ["Mistral", callMistralOrchestrator],
+  ];
+  let lastError: unknown;
+  for (const [name, fn] of chain) {
+    try {
+      return await fn(system, messages, tools, toolChoice);
+    } catch (err) {
+      lastError = err;
+      console.error(`Orquestador: ${name} falló, probando el siguiente.`, err);
+    }
+  }
+  throw lastError;
+}
