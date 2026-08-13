@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Sub-pasada 2 completa (rediseño visual unificado)
+## Estado actual: Sub-pasada 3 completa (voz — infraestructura)
 
 Completado:
 
@@ -140,13 +140,23 @@ Completado:
       la misma que Crysis) vía una regla `h1` en base, también sin
       tocar páginas. Confirmado visualmente en el navegador.
 
+- [x] Voz — infraestructura (Sub-pasada 3): `app/api/speak/route.ts`
+      (TTS server-side vía ElevenLabs, copia exacta del de Crysis —
+      ya 100% genérico) y `lib/useVoice.ts` (STT nativo del navegador,
+      `es-419`, push-to-talk). Simplificado respecto a Crysis: sin
+      `micLevel`/`audioLevel` ni máquina de estados, porque acá
+      todavía no hay Núcleo que animar (eso es Paso 17-18). Probado
+      en Chrome real (Edge/Opera fallan el STT, lección ya aprendida
+      en Crysis). Sin UI de conversación todavía donde usarlo — se
+      conecta en la última sub-pasada (agente orquestador).
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
 documentos/fotos (sin OCR todavía), y auditoría completa de todos los
 cambios — con el catálogo de herramientas (10 de negocio + 3 de
-Google) listo para conectar el agente real, y ahora con identidad
-visual unificada.
+Google), identidad visual unificada, y ahora también voz, todo listo
+para conectarse en el agente real.
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
@@ -166,7 +176,11 @@ propio plan aprobado):
 - OCR/extracción de datos de documentos (Paso 14) — campos como
   `provider`/`document_number`/`total`/`extracted_data` se agregan a
   `documents` recién ahí
-- Voz (STT/TTS) — próxima sub-pasada
+- Pantalla principal con el Núcleo animado de Crysis + widgets de
+  negocio con datos reales (ingresos/egresos del mes, clientes, stock
+  bajo, últimas transacciones) — su lugar original en el roadmap,
+  Paso 17-18, reemplazando `/dashboard/org/[id]`. Decidido con el
+  usuario mantenerlo ahí y no adelantarlo.
 - Agente IA real conectado a los proveedores, invocando el catálogo
   completo de herramientas desde una conversación — última sub-pasada
   del bloque de IA
