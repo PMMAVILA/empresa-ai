@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 9 completo (Auditoría) — cimientos del MVP terminados
+## Estado actual: Paso 10 completo (API interna de herramientas del agente)
 
 Completado:
 
@@ -92,11 +92,29 @@ Completado:
       (mismo patrón de bug que ya había aparecido en el Paso 4), sin
       la cual la página quedaba vacía en silencio.
 
+- [x] API interna de herramientas del agente (Paso 10): catálogo de 10
+      herramientas tipadas (`lib/ai/tools/`) siguiendo la interfaz
+      `AgentTool` de la sección 37 — `create_customer`,
+      `find_customers`, `create_supplier`, `find_suppliers`,
+      `create_product`, `find_products`, `create_transaction`,
+      `find_transactions`, `record_inventory_movement`,
+      `get_inventory_status`. Cada una valida su input con `zod`,
+      chequea el rol del usuario (`assertRole`, defensa extra sobre la
+      RLS) y ejecuta contra `context.organizationId` — nunca un
+      `organization_id` que venga del input. `create_transaction`
+      reutiliza el RPC del Paso 7b, no duplica lógica. La auditoría
+      del Paso 9 cubrió este camino nuevo automáticamente, sin código
+      adicional (confirmado en la base). Verificado con una página de
+      debug temporal (creada, probada y borrada — el catálogo de
+      herramientas queda, listo para Paso 11-12). Todavía no hay
+      agente que las invoque desde una conversación real.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
-documentos/fotos (sin OCR todavía), y ahora también auditoría
-completa de todos los cambios.
+documentos/fotos (sin OCR todavía), y auditoría completa de todos los
+cambios — y ahora además existe el catálogo de herramientas listo
+para conectar el agente real.
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
@@ -112,8 +130,8 @@ propio plan aprobado):
 - OCR/extracción de datos de documentos (Paso 14) — campos como
   `provider`/`document_number`/`total`/`extracted_data` se agregan a
   `documents` recién ahí
-- API interna de herramientas del agente (Paso 10)
-- Agente IA real conectado a los proveedores (Paso 11-12)
+- Agente IA real conectado a los proveedores, invocando estas
+  herramientas desde una conversación (Paso 11-13)
 - Todo lo demás: OCR, deduplicación, búsqueda semántica, dashboard,
   widgets, reportes, alertas, tareas, memoria, Freemium, comunidad,
   WhatsApp.
