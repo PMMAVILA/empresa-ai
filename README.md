@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Sub-pasada 6 completa (tablas reales en el chat)
+## Estado actual: Sub-pasada 7 completa (voz gratis — Edge TTS)
 
 Completado:
 
@@ -141,8 +141,9 @@ Completado:
       tocar páginas. Confirmado visualmente en el navegador.
 
 - [x] Voz — infraestructura (Sub-pasada 3): `app/api/speak/route.ts`
-      (TTS server-side vía ElevenLabs, copia exacta del de Crysis —
-      ya 100% genérico) y `lib/useVoice.ts` (STT nativo del navegador,
+      (TTS server-side, originalmente vía ElevenLabs, copia exacta del
+      de Crysis — reemplazado en Sub-pasada 7, ver más abajo) y
+      `lib/useVoice.ts` (STT nativo del navegador,
       `es-419`, push-to-talk). Simplificado respecto a Crysis: sin
       `micLevel`/`audioLevel` ni máquina de estados, porque acá
       todavía no hay Núcleo que animar (eso es Paso 17-18). Probado
@@ -282,6 +283,25 @@ Completado:
       del lado del cliente como, por las dudas, también del servidor.
       Verificado en el navegador con datos reales de un cliente.
 
+- [x] Voz gratis — Edge TTS (Sub-pasada 7): ElevenLabs se quedó sin
+      créditos en uso real. Reemplazado en `app/api/speak/route.ts`
+      por `node-edge-tts` — usa el mismo servicio de voz online que
+      usa Microsoft Edge para "leer en voz alta", gratis, sin API key
+      ni tarjeta (no es una API oficial soportada por Microsoft; es
+      ingeniería inversa de ese servicio, ampliamente usada, pero
+      podría dejar de andar si Microsoft lo bloquea — riesgo asumido a
+      cambio de no depender de créditos). El paquete solo puede
+      escribir a un archivo, no devolver bytes directo, así que se
+      escribe a un directorio temporal y se lee el buffer desde ahí.
+      Bug real encontrado y corregido en el camino: Next.js rompía el
+      binding nativo opcional de `ws` (WebSocket, usado por el
+      paquete) al intentar empaquetarlo (`bufferUtil.mask is not a
+      function`) — se resolvió marcando `node-edge-tts`/`ws` como
+      paquetes externos del servidor en `next.config.js`
+      (`experimental.serverComponentsExternalPackages`). Voz
+      `es-US-PalomaNeural`. Verificado con audio real generado y
+      reproducido en el navegador.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -344,8 +364,7 @@ Site URL/Redirect URLs en el dashboard de Supabase para que coincidan).
   sin depender de OpenRouter). Ver `.env.local.example` para el
   detalle de por qué se descartó OpenRouter y qué proveedores se
   evaluaron.
-- `ELEVENLABS_API_KEY`/`ELEVENLABS_VOICE_ID` — cargadas (mismas que
-  Crysis), conectadas en `/dashboard/org/[id]/chat`.
+- Voz: Edge TTS, sin variables de entorno (ver `.env.local.example`).
 - `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` — mismos que Crysis (una
   credencial de Google Cloud, varios Redirect URIs). `GOOGLE_REDIRECT_URI`
   propio de empresa-ai. **No hay `GOOGLE_REFRESH_TOKEN` fijo acá** —
