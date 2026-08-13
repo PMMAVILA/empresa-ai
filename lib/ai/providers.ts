@@ -7,6 +7,14 @@ import { toGroqTools, toGeminiTools, type OpenAITool } from "./tool-schema";
 
 type ToolChoice = "required" | "auto" | "none";
 
+// Ninguno de los fetch() de acá tenía timeout — si un proveedor se
+// queda colgado (sin responder, no un error, directamente sin
+// contestar) toda la cadena de failover se congela esperándolo para
+// siempre en vez de pasar al siguiente. Se vio en vivo: el chat
+// "pensando" sin parar. AbortSignal.timeout() corta la espera y deja
+// que el catch de cada llamada haga su trabajo normal.
+const PROVIDER_TIMEOUT_MS = 20_000;
+
 // Forma normalizada de la decisión del orquestador, sin importar cuál
 // de los tres proveedores terminó respondiendo.
 type OrchestratorMessage = {
@@ -33,6 +41,7 @@ async function chatOpenAICompatible(
       messages: [{ role: "system", content: system }, ...messages],
       ...extra,
     }),
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`${url} respondió ${res.status}: ${await res.text()}`);
@@ -79,6 +88,7 @@ export async function callGemini(system: string, messages: ChatMessage[]) {
           parts: [{ text: m.content }],
         })),
       }),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     }
   );
   if (!res.ok) {
@@ -174,6 +184,7 @@ async function callGeminiOrchestrator(
         tools: toGeminiTools(tools),
         tool_config: { function_calling_config: { mode: GEMINI_MODE[toolChoice] } },
       }),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     }
   );
   if (!res.ok) {
@@ -209,16 +220,23 @@ export async function callOrchestrator(
   tools: OpenAITool[],
   toolChoice: ToolChoice = "required"
 ): Promise<OrchestratorMessage> {
+  // Orden ajustado con evidencia real de hoy: Groq viene fallando por
+  // cupo diario agotado (falla rápido, no cuesta casi nada) y
+  // Nemotron viene tardando el timeout completo (20s) en cada
+  // intento — con Nemotron en tercer lugar en vez de segundo, ese
+  // costo se paga solo como último recurso en vez de en cada pedido.
   const chain: [string, typeof callGroqOrchestrator][] = [
     ["Groq", callGroqOrchestrator],
-    ["Nemotron", callNemotronOrchestrator],
     ["Gemini", callGeminiOrchestrator],
     ["Mistral", callMistralOrchestrator],
+    ["Nemotron", callNemotronOrchestrator],
   ];
   let lastError: unknown;
   for (const [name, fn] of chain) {
     try {
-      return await fn(system, messages, tools, toolChoice);
+      const result = await fn(system, messages, tools, toolChoice);
+      console.log(`[chat] orquestador respondió: ${name}`);
+      return result;
     } catch (err) {
       lastError = err;
       console.error(`Orquestador: ${name} falló, probando el siguiente.`, err);

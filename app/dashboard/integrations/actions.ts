@@ -2,7 +2,56 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import DOMPurify from "isomorphic-dompurify";
 import { createClient } from "@/lib/supabase/server";
+
+// Cubre lo que arma el editor (SignatureEditor.tsx — negrita, itálica,
+// color, fuente, tamaño, imágenes) y lo típico de una firma armada en
+// otro lado y pegada con "Importar HTML" (tablas para maquetar,
+// listas). Esta firma se reinyecta tal cual en cada correo real que
+// se manda desde la cuenta, así que se sanea acá (al guardar) — no se
+// confía en que el editor, o un HTML pegado a mano, nunca traiga algo
+// raro. DOMPurify saca scripts/eventos/protocolos peligrosos (ej.
+// "javascript:") por más que el tag/atributo esté en la lista.
+const SIGNATURE_SANITIZE_CONFIG = {
+  ALLOWED_TAGS: [
+    "p",
+    "br",
+    "b",
+    "strong",
+    "i",
+    "em",
+    "span",
+    "a",
+    "img",
+    "div",
+    "table",
+    "tbody",
+    "tr",
+    "td",
+    "ul",
+    "ol",
+    "li",
+  ],
+  ALLOWED_ATTR: [
+    "style",
+    "href",
+    "target",
+    "src",
+    "alt",
+    "width",
+    "height",
+    "cellpadding",
+    "cellspacing",
+    "border",
+    "align",
+  ],
+  // Por defecto DOMPurify rechaza "data:" en src (no matchea su
+  // ALLOWED_URI_REGEXP) — hace falta habilitarlo explícitamente para
+  // no perder las imágenes incrustadas en base64 (ej. firmas
+  // exportadas de Outlook/Gmail como un solo archivo .html).
+  ADD_DATA_URI_TAGS: ["img"],
+};
 
 export async function disconnectGoogle() {
   const supabase = await createClient();
@@ -17,6 +66,28 @@ export async function disconnectGoogle() {
     .delete()
     .eq("user_id", userId)
     .eq("provider", "google");
+
+  revalidatePath("/dashboard/integrations");
+}
+
+export async function updateSignature(formData: FormData) {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub as string | undefined;
+  if (!userId) {
+    redirect("/auth/login");
+  }
+
+  const raw = (formData.get("signature") as string) || "";
+  const sanitized = DOMPurify.sanitize(raw, SIGNATURE_SANITIZE_CONFIG).trim();
+  // El editor vacío manda "<p></p>" — eso no es una firma real.
+  const hasContent = sanitized.replace(/<[^>]*>/g, "").trim().length > 0 || /<img\b/i.test(sanitized);
+  const signature = hasContent ? sanitized : null;
+
+  await supabase
+    .from("profiles")
+    .update({ email_signature: signature })
+    .eq("id", userId);
 
   revalidatePath("/dashboard/integrations");
 }

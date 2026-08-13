@@ -31,6 +31,38 @@ const ROUTE_TO_MODEL_TOOL: OpenAITool = {
   },
 };
 
+// Herramientas de solo lectura que igual tienen que cortar el turno y
+// esperar una respuesta real del usuario antes de seguir (aunque no
+// tengan efecto en la base) — hoy solo preview_email.
+const WAIT_FOR_USER_TOOLS = new Set(["preview_email"]);
+
+// El primer paso de cada pedido usa tool_choice "required" (nunca
+// puede "confirmar" algo sin ejecutar nada — el bug original de este
+// proyecto). Pero eso deja al modelo sin salida cuando lo correcto es
+// simplemente pedir un dato que falta (ej. el cuerpo de un correo) en
+// vez de actuar — se vio trabado en vivo por esto mismo. Esta
+// herramienta le da una forma segura de "preguntar" sin violar el
+// requisito de llamar siempre a algo: nunca ejecuta una acción real,
+// solo hace que el turno termine devolviendo la pregunta.
+const ASK_USER_TOOL: OpenAITool = {
+  type: "function",
+  function: {
+    name: "ask_user",
+    description:
+      "Usala cuando necesites pedirle al usuario un dato que falta para completar el pedido (ej. el cuerpo de un correo, cuál cliente entre varios) en vez de suponerlo o inventarlo.",
+    parameters: {
+      type: "object",
+      properties: {
+        question: {
+          type: "string",
+          description: "La pregunta, breve y en lenguaje natural, para hacerle al usuario.",
+        },
+      },
+      required: ["question"],
+    },
+  },
+};
+
 const DOWNSTREAM_SYSTEM = `Sos el asistente de voz de una plataforma empresarial.
 Respondés siempre en español, de forma breve y directa, como si hablaras en voz alta.
 Nunca uses formato Markdown (nada de **negrita**, #, listas con guiones, bloques
@@ -63,10 +95,16 @@ function sanitizeForConfirmation(value: unknown): unknown {
 
 // Red de seguridad general: a veces el modelo, confundido, devuelve
 // texto que imita la forma de un tool-call (JSON crudo, "tool":,
-// <TOOLCALL>...) en vez de lenguaje natural real o de un tool_calls
-// estructurado. Nunca se le muestra eso al cliente — se cambia por un
-// mensaje genérico. Se aplica a TODA respuesta antes de devolverla,
-// sin excepción.
+// <TOOLCALL>..., <function(...)=...>...) en vez de lenguaje natural
+// real o de un tool_calls estructurado. Se vieron en vivo varios
+// formatos distintos de esta misma fuga — en vez de sumar un patrón
+// por cada uno nuevo que aparezca, además de los formatos ya
+// conocidos se busca la firma genérica de "esto es código, no una
+// frase": un identificador tipo snake_case (como los nombres de
+// nuestras herramientas: find_customers, send_email, etc.) seguido de
+// un paréntesis. Nunca se le muestra nada de esto al cliente — se
+// cambia por un mensaje genérico. Se aplica a TODA respuesta antes de
+// devolverla, sin excepción.
 function safeReply(text: string | undefined | null, fallback: string): string {
   const trimmed = (text ?? "").trim();
   if (!trimmed) return fallback;
@@ -74,7 +112,12 @@ function safeReply(text: string | undefined | null, fallback: string): string {
     trimmed.startsWith("{") ||
     trimmed.startsWith("[") ||
     trimmed.includes("<TOOLCALL") ||
-    /"(tool|name|function|arguments|tool_calls)"\s*:/.test(trimmed);
+    /<\/?function\b/i.test(trimmed) ||
+    /"(tool|name|function|arguments|tool_calls)"\s*:/.test(trimmed) ||
+    /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\s*\(/.test(trimmed);
+  if (looksLikeRawToolCall) {
+    console.error("[chat] safeReply bloqueó esta respuesta:", trimmed);
+  }
   return looksLikeRawToolCall ? fallback : trimmed;
 }
 
@@ -117,6 +160,20 @@ empresarial.
   correspondiente. Usá create_* únicamente cuando el pedido diga explícitamente
   "crear", "agregar" o "nuevo" — nunca como reemplazo de una búsqueda, porque
   duplicaría un registro que ya existe.
+- Para mandar un correo (send_email), NUNCA saltes directo a send_email. Seguí
+  este orden, en pasos separados:
+  1) conseguí el destinatario real (buscalo con find_* si hace falta),
+  2) si el asunto o el cuerpo no vinieron en el pedido del usuario, preguntaselos
+     y esperá su respuesta antes de seguir (no los inventes),
+  3) con destinatario, asunto y cuerpo ya definidos, llamá a preview_email y
+     mostrale al usuario el resultado (incluye la firma automáticamente),
+     preguntando si confirma el envío,
+  4) recién cuando el usuario confirme explícitamente en un mensaje nuevo (ej.
+     "sí", "dale", "enviá"), llamá a send_email con los mismos datos que ya
+     mostraste en la vista previa.
+- Si te falta un dato para completar cualquier acción y no lo tenés todavía
+  (asunto, cuerpo, cuál cliente entre varios, etc.), usá ask_user para
+  pedírselo — NUNCA lo inventes ni sigas adelante sin ese dato.
 - Para cualquier otra consulta (charla, preguntas generales o de negocio como
   "¿qué es el margen bruto?"), usá route_to_model eligiendo el modelo más adecuado.
 Cuando ya hayas terminado todos los pasos necesarios, confirmá en pasado y de forma
@@ -124,11 +181,25 @@ breve, como si hablaras, sin llamar ninguna herramienta más.
 Nunca menciones IDs, códigos internos ni identificadores técnicos de la base de
 datos — el cliente no es técnico, hablale siempre en términos simples y cotidianos.`;
 
-  const orgTools = [...tools.map(toOpenAITool), ROUTE_TO_MODEL_TOOL];
+  const orgTools = [...tools.map(toOpenAITool), ROUTE_TO_MODEL_TOOL, ASK_USER_TOOL];
 
   // Máximo de pasos reales encadenados (ej. buscar cliente -> mandarle
   // el correo con el dato encontrado) antes de cortar por las dudas.
-  const MAX_STEPS = 4;
+  // Un poco más alto que antes porque ahora un pedido puede necesitar
+  // un paso extra de auto-corrección (ver guardas más abajo).
+  const MAX_STEPS = 6;
+
+  // Mismo tool+args que ya se ejecutó en este pedido — evita el bug
+  // real que se vio en vivo: el modelo repitiendo la misma búsqueda
+  // (find_customers) cuatro veces seguidas sin nunca responder.
+  const calledSignatures = new Set<string>();
+
+  // Emails que salieron de una búsqueda real (find_customers/
+  // find_suppliers) en este mismo pedido — para bloquear el otro bug
+  // real que se vio en vivo: el modelo saltando la búsqueda y
+  // llamando a preview_email/send_email con una dirección inventada
+  // (ej. "piero@example.com").
+  const knownRealEmails = new Set<string>();
 
   try {
     let convo: ChatMessage[] = messages;
@@ -139,17 +210,30 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
       // encadenando otra herramienta con datos reales del paso
       // anterior, o cerrar con una respuesta en texto plano ("auto").
       const toolChoice = step === 0 ? "required" : "auto";
-      const decision = await callOrchestrator(ORCHESTRATOR_SYSTEM, convo, orgTools, toolChoice);
-      const call = decision?.tool_calls?.[0];
+      let decision = await callOrchestrator(ORCHESTRATOR_SYSTEM, convo, orgTools, toolChoice);
+      let call = decision?.tool_calls?.[0];
+
+      if (!call && step === 0) {
+        // No debería pasar con tool_choice "required" — pero algún
+        // proveedor de la cadena, bajo carga (ej. rate limit
+        // momentáneo), a veces igual devuelve texto plano en vez de
+        // una llamada estructurada. Antes de darnos por vencidos,
+        // reintentamos una vez más entero (recorre toda la cadena de
+        // proveedores de nuevo) — nunca bajamos a "auto" acá, eso
+        // reabriría el bug original (confirmar sin ejecutar).
+        console.error(
+          "El orquestador no llamó ninguna herramienta pese a tool_choice=required, reintentando una vez.",
+          decision
+        );
+        decision = await callOrchestrator(ORCHESTRATOR_SYSTEM, convo, orgTools, toolChoice);
+        call = decision?.tool_calls?.[0];
+      }
 
       if (!call) {
         if (step === 0) {
-          // No debería pasar con tool_choice "required" en el primer
-          // paso. Si igual devuelve texto plano acá, no se lo mostramos
-          // como si fuera una confirmación real — sería el mismo bug
-          // de confianza otra vez.
           console.error(
-            "El orquestador no llamó ninguna herramienta pese a tool_choice=required."
+            "El orquestador no llamó ninguna herramienta ni tras reintentar.",
+            decision
           );
           return Response.json({
             reply: "No pude procesar ese pedido, probá de nuevo.",
@@ -164,6 +248,66 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
 
       const args = JSON.parse(call.function.arguments || "{}");
       console.log(`[chat] paso ${step}: ${call.function.name}(${JSON.stringify(args)})`);
+
+      if (call.function.name === "ask_user") {
+        // Nunca ejecuta nada real — es la salida segura para "necesito
+        // un dato que falta" bajo tool_choice "required". Termina el
+        // turno acá siempre, tal como preview_email.
+        return Response.json({
+          reply: safeReply(args.question, "¿Podés darme más detalles sobre ese pedido?"),
+        });
+      }
+
+      const signature = `${call.function.name}:${JSON.stringify(args)}`;
+      if (calledSignatures.has(signature)) {
+        // Ya se ejecutó exactamente esta misma llamada en este
+        // pedido — repetirla no cambia nada. Se corta acá con una
+        // última vuelta de solo texto, en vez de dejar que el modelo
+        // se quede dando vueltas hasta agotar los pasos permitidos.
+        console.error(`Llamada repetida (${signature}), se corta el encadenado.`);
+        const followUp = await callOrchestrator(
+          ORCHESTRATOR_SYSTEM,
+          [
+            ...convo,
+            {
+              role: "user",
+              content:
+                "(Ya ejecutaste exactamente eso mismo antes en esta conversación — repetirlo no va a cambiar el resultado. Respondé ahora con lo que ya sabés, en una frase breve, sin llamar ninguna herramienta más.)",
+            },
+          ],
+          orgTools,
+          "none"
+        );
+        return Response.json({
+          reply: safeReply(followUp?.content, "No pude terminar de procesar ese pedido, probá reformularlo."),
+        });
+      }
+      calledSignatures.add(signature);
+
+      if (
+        (call.function.name === "preview_email" || call.function.name === "send_email") &&
+        typeof args.to === "string"
+      ) {
+        const to = args.to.toLowerCase();
+        const typedByUser = message.toLowerCase().includes(to);
+        if (!knownRealEmails.has(to) && !typedByUser) {
+          // El destinatario no salió de ninguna búsqueda real en este
+          // pedido, ni el usuario lo escribió él mismo — nunca se
+          // ejecuta la herramienta con un dato que puede ser
+          // inventado. Se vio pasar en vivo: el modelo saltó la
+          // búsqueda y mandó a "piero@example.com" en vez del email
+          // real del cliente.
+          console.error(`Destinatario no verificado en este pedido: ${to}`);
+          convo = [
+            ...convo,
+            {
+              role: "user",
+              content: `(No puedo confirmar que "${to}" sea un destinatario real — no salió de ninguna búsqueda en este pedido ni lo escribiste vos. Buscá primero con la herramienta find_* correspondiente antes de intentar de nuevo.)`,
+            },
+          ];
+          continue;
+        }
+      }
 
       if (call.function.name === "route_to_model") {
         const target = args.model as "groq" | "nemotron" | "gemini";
@@ -199,6 +343,16 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
         organizationId: params.id,
         userId,
       });
+
+      if (
+        result.success &&
+        (call.function.name === "find_customers" || call.function.name === "find_suppliers") &&
+        Array.isArray(result.data)
+      ) {
+        for (const row of result.data as { email?: string }[]) {
+          if (row.email) knownRealEmails.add(row.email.toLowerCase());
+        }
+      }
 
       const sanitizedResult = {
         success: result.success,
@@ -242,24 +396,32 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
         });
       }
 
-      if (tool.requiredRoles !== READ_ROLES) {
-        // La herramienta que se acaba de ejecutar tiene efecto real
-        // (mandar un correo, crear un registro, etc.) — una vez que
-        // tuvo éxito, el turno se cierra acá. Nunca se le da al modelo
-        // la chance de "seguir encadenando" y volver a llamarla de
-        // nuevo: así fue como en una prueba real terminó mandando el
-        // mismo correo 3 veces seguidas antes de darse por terminado.
-        // Una sola vuelta más, con tool_choice "none" (no puede
-        // ejecutar nada), solo para redactar la confirmación.
+      if (tool.requiredRoles !== READ_ROLES || WAIT_FOR_USER_TOOLS.has(call.function.name)) {
+        // La herramienta que se acaba de ejecutar o bien tiene efecto
+        // real (mandar un correo, crear un registro, etc.), o bien es
+        // un punto donde SIEMPRE hay que esperar la confirmación del
+        // usuario antes de seguir (preview_email) — en ambos casos el
+        // turno se cierra acá. Nunca se le da al modelo la chance de
+        // "seguir encadenando" solo: así fue como en una prueba real
+        // terminó mandando el mismo correo 3 veces seguidas antes de
+        // darse por terminado. Una sola vuelta más, con tool_choice
+        // "none" (no puede ejecutar nada), solo para redactar la
+        // respuesta — el próximo tool call recién puede pasar en un
+        // pedido nuevo, genuinamente después de que el usuario responda.
+        const isPreview = call.function.name === "preview_email";
         const followUp = await callOrchestrator(
           ORCHESTRATOR_SYSTEM,
           [
             ...convo,
             {
               role: "user",
-              content: `(Ejecutaste ${call.function.name} y este fue el resultado real: ${JSON.stringify(
-                sanitizedResult
-              )}. Confirmá el resultado en una frase breve, en pasado, sin tecnicismos.)`,
+              content: isPreview
+                ? `(Armaste esta vista previa del correo, todavía SIN enviar: ${JSON.stringify(
+                    sanitizedResult
+                  )}. Mostrale al usuario el destinatario, asunto y cuerpo tal cual quedaron, y preguntale si confirma el envío.)`
+                : `(Ejecutaste ${call.function.name} y este fue el resultado real: ${JSON.stringify(
+                    sanitizedResult
+                  )}. Confirmá el resultado en una frase breve, en pasado, sin tecnicismos.)`,
             },
           ],
           orgTools,

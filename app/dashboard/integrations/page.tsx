@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { disconnectGoogle } from "./actions";
+import { disconnectGoogle, updateSignature } from "./actions";
+import SignatureEditor from "./SignatureEditor";
 
 export default async function IntegrationsPage({
   searchParams,
@@ -20,6 +21,12 @@ export default async function IntegrationsPage({
     .select("email")
     .eq("user_id", userId)
     .eq("provider", "google")
+    .single();
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("email_signature")
+    .eq("id", userId)
     .single();
 
   return (
@@ -62,6 +69,12 @@ export default async function IntegrationsPage({
           </a>
         )}
       </div>
+
+      <SignatureEditor
+        userId={userId}
+        initialValue={profile?.email_signature ?? ""}
+        action={updateSignature}
+      />
     </main>
   );
 }

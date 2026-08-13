@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Sub-pasada 4 completa (agente orquestador — bloque de IA cerrado)
+## Estado actual: Sub-pasada 5 completa (flujo guiado de correo + firma enriquecida)
 
 Completado:
 
@@ -160,12 +160,13 @@ Completado:
       - El orquestador original (OpenRouter, modelo gratis) confirmaba
         acciones sin ejecutarlas y se quedó sin cupo (50 pedidos/día).
         Reemplazado por una cadena de failover con 4 proveedores
-        propios e independientes — Groq → Nemotron (NVIDIA) → Gemini →
+        propios e independientes (Groq, NVIDIA/Nemotron, Gemini,
         Mistral, cada uno con su propia cuota — probados empíricamente
-        con el catálogo real de 13 herramientas (`tool_choice`
-        forzado real, sin corromper acentos en español). Cerebras y
-        SambaNova quedaron afuera: pese a anunciarse "gratis sin
-        tarjeta", ambos terminaron pidiendo método de pago.
+        con el catálogo real de herramientas: `tool_choice` forzado
+        real, sin corromper acentos en español; orden ajustado en
+        Sub-pasada 5, ver más abajo). Cerebras y SambaNova quedaron
+        afuera: pese a anunciarse "gratis sin tarjeta", ambos
+        terminaron pidiendo método de pago.
       - `safeReply()`: filtro aplicado a toda respuesta antes de
         mostrarla — nunca se le muestra al usuario JSON crudo ni texto
         con forma de tool-call (el modelo a veces lo devuelve como
@@ -197,6 +198,68 @@ Completado:
       evento de calendario real, y los tres casos de fallo (Google
       desconectado, nombre ambiguo, proveedor caído) mostrando un
       mensaje honesto en vez de una confirmación falsa.
+
+- [x] Flujo guiado de correo + firma con formato enriquecido
+      (Sub-pasada 5): pedido explícito del usuario — que `send_email`
+      nunca se ejecute sin antes buscar al destinatario, pedir lo que
+      falte, mostrar una vista previa y esperar confirmación real; más
+      una firma personal con negrita/color/fuente/imágenes, no solo
+      texto plano. También acá aparecieron bugs de confianza nuevos en
+      pruebas en vivo, cada uno con su guarda de código (nunca solo de
+      prompt):
+      - `preview_email` (solo lectura) arma la vista previa sin
+        enviar nada; `send_email` sigue siendo la única que ejecuta.
+      - **Guarda de destinatario verificado**: `send_email`/
+        `preview_email` rechazan cualquier `to` que no haya salido de
+        un `find_customers`/`find_suppliers` real en el pedido, ni lo
+        haya escrito el usuario — se vio en vivo al modelo saltarse la
+        búsqueda e inventar `piero@example.com`.
+      - **Guarda de repetición**: si el modelo repite exactamente la
+        misma llamada (mismo tool + mismos argumentos) dentro de un
+        mismo pedido, se corta y se le pide que responda con lo que ya
+        sabe — se vio en vivo `find_customers` repetido 4 veces
+        seguidas sin nunca contestar.
+      - **Vista previa obligatoria y de un solo uso**: tabla
+        `pending_email_previews` (RLS: cada usuario solo ve/edita la
+        suya). `preview_email` graba ahí destinatario/asunto/cuerpo;
+        `send_email` solo se ejecuta si existe una fila que coincide
+        exactamente (y no muy vieja) — y la borra al mandar el correo,
+        así no se puede reenviar dos veces confirmando otra vez. Hacía
+        falta esto porque la vista previa y el "sí, enviá" del usuario
+        caen en pedidos HTTP distintos — un modelo, en una prueba real,
+        saltó directo a `send_email` sin mostrar nunca la vista previa.
+      - **`ask_user`**: herramienta liviana, sin ningún efecto real,
+        para cuando al modelo le falta un dato (ej. el cuerpo del
+        correo) — sin esto, `tool_choice: "required"` lo dejaba sin
+        salida para simplemente preguntar, y se quedaba trabado.
+      - `safeReply()` ganó un patrón más (`<function(...)=...>` con
+        formato de código/snake_case) — se vio un formato de fuga
+        nuevo, distinto a los anteriores (JSON crudo, `<TOOLCALL>`).
+      - Los `fetch()` a los 4 proveedores no tenían timeout — si uno
+        se quedaba sin responder (no un error, silencio), toda la
+        cadena se congelaba esperándolo para siempre. Ahora cada
+        intento corta a los 20s (`AbortSignal.timeout`) y sigue al
+        siguiente proveedor.
+      - Orden de la cadena reajustado con evidencia real del día: Groq
+        casi sin cupo diario (falla rápido, no molesta) y Nemotron
+        tardando el timeout completo en cada intento — se lo movió al
+        final para no pagar ese costo en cada pedido.
+      Firma enriquecida: editor visual (TipTap) en
+      `/dashboard/integrations` — negrita, itálica, color, fuente,
+      tamaño, insertar imagen, e importar un `.html` ya armado
+      (soporta imágenes incrustadas en base64, típicas de firmas
+      exportadas de Outlook/Gmail). Sanitizada con DOMPurify al
+      guardar (`profiles.email_signature`) — nunca se confía en que el
+      editor, o un `.html` externo, no traiga algo raro, porque esa
+      firma se reinyecta en cada correo real. Imágenes subidas a un
+      bucket de Storage **público** (`signature-images`) — excepción
+      deliberada al patrón privado de `documents`/`photos` (Paso 8):
+      una imagen de firma tiene que quedar accesible por URL para
+      siempre, sin sesión, porque la abre el cliente de correo de
+      cualquier destinatario. El correo completo (cuerpo + firma) pasa
+      de `text/plain` a `text/html` para poder mostrar el formato.
+      Verificado en el navegador con una firma real (imagen + negrita
+      + color) y un envío real recibido con todo renderizado bien.
 
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
