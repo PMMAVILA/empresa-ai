@@ -341,8 +341,6 @@ propio plan aprobado):
   cualquier cliente real pueda conectar su cuenta sin que lo agreguemos
   a mano como "tester" — trámite de Google, no de código)
 
-- Edición/borrado de clientes, proveedores, productos, transacciones,
-  documentos, fotos (refinamiento)
 - Categorías/unidades (sin UI todavía — por eso esos selectores no
   aparecen en los formularios de producto/transacción)
 - Vincular automáticamente egresos con movimientos de inventario
@@ -360,6 +358,67 @@ propio plan aprobado):
 - Todo lo demás: OCR, deduplicación, búsqueda semántica, dashboard,
   widgets, reportes, alertas, tareas, memoria, Freemium, comunidad,
   WhatsApp.
+
+## Checklist consolidado
+
+Dos listas: el "Orden de implementación recomendado" original
+(`especificacion_plataforma_empresarial_ai.md`, sección 49, Paso 1 a
+30 — acá el Paso 1+2 se hicieron juntos como "Fase 0") y lo que se fue
+agregando en el camino sin estar en ese orden original (las
+Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
+
+### A) Orden original (sección 49) — 30 puntos
+
+| # | Punto (spec) | Estado |
+|---|---|---|
+| 1 | Crear repositorio y arquitectura base | ✅ Avanzado (`Fase 0`) |
+| 2 | Configurar Supabase | ✅ Avanzado (`Fase 0`) |
+| 3 | Crear autenticación | ✅ Avanzado (`Paso 3`) |
+| 4 | Crear organizaciones y miembros | ✅ Avanzado (`Paso 4`) |
+| 5 | Crear RLS y aislamiento multi-tenant | ✅ Avanzado (`Paso 5`) |
+| 6 | Crear esquema de base de datos | ✅ Avanzado (`Paso 6`) |
+| 7 | Ingresos, egresos, clientes, proveedores e inventario | ✅ Avanzado (`Paso 7a`+`7b`) |
+| 8 | Storage para documentos y fotografías | ✅ Avanzado (`Paso 8`) |
+| 9 | Sistema de auditoría | ✅ Avanzado (`Paso 9`) |
+| 10 | API interna de herramientas | ✅ Avanzado (`Paso 10`, 10 herramientas) |
+| 11 | Crear agente IA | ✅ Avanzado (`Sub-pasada 4`, orquestador real) |
+| 12 | Conectar herramientas del agente con la BD | ✅ Avanzado (`Sub-pasada 4`, 13 herramientas conectadas) |
+| 13 | Crear entrada conversacional | ✅ Avanzado (texto + voz, `Sub-pasada 3`+`4`; confirmación real antes de ejecutar, no el pipeline formal de Intent/Entity Detection de la sección 12, pero cumple el objetivo) |
+| 14 | OCR/visión | ⬜ Pendiente |
+| 15 | Deduplicación | ⬜ Pendiente (solo existe una versión mínima: chequeo de nombre duplicado en `create_customer`/`create_supplier`/`create_product`, `Sub-pasada 4` — no el sistema de la sección 15 con hash/número de comprobante/monto, que depende de OCR) |
+| 16 | Búsqueda semántica | ⬜ Pendiente |
+| 17 | Dashboard | ⬜ Pendiente |
+| 18 | Widgets | ⬜ Pendiente |
+| 19 | Reportes | ⬜ Pendiente |
+| 20 | Alertas | ⬜ Pendiente |
+| 21 | Tareas y habilidades | ⬜ Pendiente |
+| 22 | Memoria | ⬜ Pendiente |
+| 23 | Freemium | ⬜ Pendiente |
+| 24 | Comunidad | ⬜ Pendiente |
+| 25 | WhatsApp | ⬜ Pendiente |
+| 26 | Pruebas automatizadas | ⬜ Pendiente |
+| 27 | Prueba piloto con negocios reales | ⬜ Pendiente |
+| 28 | Medir uso, costos, errores y retención | ⬜ Pendiente |
+| 29 | Corregir | ⬜ Pendiente |
+| 30 | Lanzamiento público | ⬜ Pendiente |
+
+### B) Agregados en el camino (fuera de la sección 49) — 8 puntos
+
+| # | Punto (Sub-pasada) | Estado |
+|---|---|---|
+| 1 | Conexión de Google por usuario + email/calendario | ✅ Avanzado |
+| 2 | Rediseño visual unificado (tema Crysis) | ✅ Avanzado |
+| 3 | Voz — infraestructura (STT/TTS) | ✅ Avanzado |
+| 4 | Agente orquestador con voz (cierre bloque IA) | ✅ Avanzado |
+| 5 | Flujo guiado de correo + firma enriquecida | ✅ Avanzado |
+| 6 | Tablas reales en el chat | ✅ Avanzado |
+| 7 | Voz gratis — Edge TTS | ✅ Avanzado |
+| 8 | Edición/borrado de registros de negocio | ✅ Avanzado |
+
+### Conteo total (38 puntos)
+
+- **Avanzados: 21** (Pasos 1–13 de la spec + las 8 Sub-pasadas)
+- **Pendientes: 17** (Pasos 14–30 de la spec)
 
 ## Instalar y correr
 
