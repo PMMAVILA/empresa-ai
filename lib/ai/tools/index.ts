@@ -4,6 +4,8 @@ import { createSupplier, findSuppliers } from "./suppliers";
 import { createProduct, findProducts } from "./products";
 import { createTransaction, findTransactions } from "./transactions";
 import { recordInventoryMovement, getInventoryStatus } from "./inventory";
+import { sendEmail, listRecentEmails } from "./email";
+import { createCalendarEvent } from "./calendar";
 
 export * from "./types";
 
@@ -18,6 +20,9 @@ export const tools: AgentTool[] = [
   findTransactions,
   recordInventoryMovement,
   getInventoryStatus,
+  sendEmail,
+  listRecentEmails,
+  createCalendarEvent,
 ];
 
 export function getTool(name: string): AgentTool | undefined {

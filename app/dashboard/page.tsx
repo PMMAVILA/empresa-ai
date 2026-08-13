@@ -22,6 +22,9 @@ export default async function DashboardPage() {
       <div className="w-full max-w-md flex flex-col items-center gap-2 text-center">
         <h1 className="text-xl font-semibold">Dashboard</h1>
         <p className="text-sm text-gray-500">Sesión activa: {user.email}</p>
+        <Link href="/dashboard/integrations" className="text-xs underline">
+          Cuentas conectadas (Gmail/Calendar)
+        </Link>
         <form action={signOut}>
           <button type="submit" className="border rounded px-3 py-2 text-sm">
             Cerrar sesión

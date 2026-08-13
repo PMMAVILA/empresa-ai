@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 10 completo (API interna de herramientas del agente)
+## Estado actual: Sub-pasada 1 completa (Google por usuario + email/calendario)
 
 Completado:
 
@@ -109,15 +109,37 @@ Completado:
       herramientas queda, listo para Paso 11-12). Todavía no hay
       agente que las invoque desde una conversación real.
 
+- [x] Conexión de Google por usuario + herramientas de email/calendario
+      (Sub-pasada 1, ampliando el bloque de IA original): cada usuario
+      conecta su propia cuenta de Gmail/Calendar con un clic desde
+      `/dashboard/integrations` (tabla `user_integrations`, RLS
+      estricta — cada quien ve/toca solo su propia fila, sin
+      `organization_id` porque la conexión es de la persona, no de una
+      organización puntual). Reutiliza la misma credencial OAuth de
+      Google Cloud que Crysis (Client ID/Secret), con un Redirect URI
+      propio. Herramientas nuevas: `send_email`, `create_calendar_event`
+      (equivalentes a las de Crysis, pero con el OAuth del usuario en
+      vez de uno fijo) y `list_recent_emails` (nueva, solo lectura).
+      Probadas en el navegador contra una cuenta de Google real: correo
+      enviado de verdad, evento creado de verdad (con link real a
+      Calendar), y lista de correos recientes — bug real encontrado y
+      corregido en el camino (`max_results` llegaba como string desde
+      un form HTML, el schema de zod esperaba `number`; se corrigió
+      con `z.coerce.number()`).
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
 documentos/fotos (sin OCR todavía), y auditoría completa de todos los
-cambios — y ahora además existe el catálogo de herramientas listo
-para conectar el agente real.
+cambios — y ahora además existe el catálogo de herramientas (10 de
+negocio + 3 de Google) listo para conectar el agente real.
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
+
+- Verificación de la app OAuth ante Google (necesaria para que
+  cualquier cliente real pueda conectar su cuenta sin que lo agreguemos
+  a mano como "tester" — trámite de Google, no de código)
 
 - Edición/borrado de clientes, proveedores, productos, transacciones,
   documentos, fotos (refinamiento)
@@ -130,8 +152,12 @@ propio plan aprobado):
 - OCR/extracción de datos de documentos (Paso 14) — campos como
   `provider`/`document_number`/`total`/`extracted_data` se agregan a
   `documents` recién ahí
-- Agente IA real conectado a los proveedores, invocando estas
-  herramientas desde una conversación (Paso 11-13)
+- Rediseño visual unificado (tema Crysis vía Tailwind) — próxima
+  sub-pasada
+- Voz (STT/TTS) — sub-pasada después del rediseño visual
+- Agente IA real conectado a los proveedores, invocando el catálogo
+  completo de herramientas desde una conversación — última sub-pasada
+  del bloque de IA
 - Todo lo demás: OCR, deduplicación, búsqueda semántica, dashboard,
   widgets, reportes, alertas, tareas, memoria, Freemium, comunidad,
   WhatsApp.
@@ -158,8 +184,16 @@ Site URL/Redirect URLs en el dashboard de Supabase para que coincidan).
   debe coincidir con el puerto real y estar en la lista de Redirect
   URLs del dashboard de Supabase (Authentication → URL Configuration).
 - Claves de proveedores de IA (`OPENROUTER_API_KEY`, `GROQ_API_KEY`,
-  `NVIDIA_API_KEY`, `GEMINI_API_KEY`, etc.) — vacías por ahora, se
-  completan cuando se implemente el agente (Paso 11-12).
+  `NVIDIA_API_KEY`, `GEMINI_API_KEY`, etc.) — cargadas (mismas que
+  Crysis), se conectan cuando se arme el agente orquestador (última
+  sub-pasada del bloque de IA).
+- `ELEVENLABS_API_KEY`/`ELEVENLABS_VOICE_ID` — cargadas (mismas que
+  Crysis), se conectan en la sub-pasada de voz.
+- `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` — mismos que Crysis (una
+  credencial de Google Cloud, varios Redirect URIs). `GOOGLE_REDIRECT_URI`
+  propio de empresa-ai. **No hay `GOOGLE_REFRESH_TOKEN` fijo acá** —
+  cada usuario conecta su propia cuenta desde `/dashboard/integrations`,
+  el token se guarda por usuario en `user_integrations`.
 
 `.env.local` está en `.gitignore`, nunca se sube al repositorio.
 
