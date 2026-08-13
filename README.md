@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 7 completo (MVP de negocio funcional)
+## Estado actual: Paso 8 completo (Storage de documentos y fotos)
 
 Completado:
 
@@ -66,22 +66,38 @@ Completado:
       en la base, secuencia in/out/adjustment de stock verificada
       paso a paso).
 
-Con esto, las primeras 9 casillas del MVP (sección 41) están
+- [x] Storage de documentos y fotos (Paso 8): buckets privados
+      `documents`/`photos` en Supabase Storage (acceso vía signed URLs
+      de 5 min, no URLs públicas), con policies de `storage.objects`
+      basadas en `storage.foldername(name)` — mismo carpeteo por
+      `organization_id` que el resto del proyecto. Tablas `documents`/
+      `photos` con el patrón estándar del Paso 5. Subida general en
+      `/documents` y `/photos`, y subida vinculada directamente desde
+      el detalle de una transacción (`linked_entity_type`/`_id`).
+      Probado en el navegador: documento suelto, foto, y documento
+      vinculado a una transacción (aparece en ambos lados) — todo
+      confirmado en la base con hash SHA-256 y ruta de storage
+      correctos.
+
+Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
-proveedores, productos, ingresos, egresos e inventario básico.
+proveedores, productos, ingresos, egresos, inventario básico, y
+documentos/fotos (sin OCR todavía).
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
 
-- Edición/borrado de clientes, proveedores, productos, transacciones
-  (refinamiento)
+- Edición/borrado de clientes, proveedores, productos, transacciones,
+  documentos, fotos (refinamiento)
 - Categorías/unidades (sin UI todavía — por eso esos selectores no
   aparecen en los formularios de producto/transacción)
 - Vincular automáticamente egresos con movimientos de inventario
   (decisión de lógica de negocio pendiente)
 - Edición de rol / expulsión de miembros / invitación a no-registrados
   / reseteo de contraseña / OAuth social (refinamientos posteriores)
-- Storage de documentos y fotos (Paso 8)
+- OCR/extracción de datos de documentos (Paso 14) — campos como
+  `provider`/`document_number`/`total`/`extracted_data` se agregan a
+  `documents` recién ahí
 - Auditoría (Paso 9)
 - API interna de herramientas del agente (Paso 10)
 - Agente IA real conectado a los proveedores (Paso 11-12)

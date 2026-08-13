@@ -64,6 +64,12 @@ export default async function OrgMembersPage({
         <Link href={`/dashboard/org/${params.id}/inventory`} className="underline">
           Inventario
         </Link>
+        <Link href={`/dashboard/org/${params.id}/documents`} className="underline">
+          Documentos
+        </Link>
+        <Link href={`/dashboard/org/${params.id}/photos`} className="underline">
+          Fotos
+        </Link>
       </div>
 
       {searchParams.error && (
