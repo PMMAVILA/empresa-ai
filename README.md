@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 8 completo (Storage de documentos y fotos)
+## Estado actual: Paso 9 completo (Auditoría) — cimientos del MVP terminados
 
 Completado:
 
@@ -79,10 +79,24 @@ Completado:
       confirmado en la base con hash SHA-256 y ruta de storage
       correctos.
 
+- [x] Auditoría (Paso 9): tabla `audit_logs` de solo lectura para el
+      cliente (nada de INSERT/UPDATE/DELETE directo — solo escribe el
+      trigger `private.log_audit()`, `security definer`). Aplicado
+      automáticamente a las 14 tablas relevantes (organizaciones,
+      membresías, y las 12 tablas de negocio/archivos) vía trigger
+      genérico — ninguna server action tiene que loguear a mano.
+      `organizations` es caso especial (usa su propio `id` como
+      alcance, no tiene columna `organization_id`). UI en
+      `/dashboard/org/[id]/audit`. Bug real encontrado y corregido en
+      el camino: faltaba la FK `audit_logs.user_id → profiles.id`
+      (mismo patrón de bug que ya había aparecido en el Paso 4), sin
+      la cual la página quedaba vacía en silencio.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
-proveedores, productos, ingresos, egresos, inventario básico, y
-documentos/fotos (sin OCR todavía).
+proveedores, productos, ingresos, egresos, inventario básico,
+documentos/fotos (sin OCR todavía), y ahora también auditoría
+completa de todos los cambios.
 
 Explícitamente fuera de esta fase (vienen después, cada una con su
 propio plan aprobado):
@@ -98,7 +112,6 @@ propio plan aprobado):
 - OCR/extracción de datos de documentos (Paso 14) — campos como
   `provider`/`document_number`/`total`/`extracted_data` se agregan a
   `documents` recién ahí
-- Auditoría (Paso 9)
 - API interna de herramientas del agente (Paso 10)
 - Agente IA real conectado a los proveedores (Paso 11-12)
 - Todo lo demás: OCR, deduplicación, búsqueda semántica, dashboard,

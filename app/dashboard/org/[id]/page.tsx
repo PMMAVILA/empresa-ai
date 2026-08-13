@@ -70,6 +70,9 @@ export default async function OrgMembersPage({
         <Link href={`/dashboard/org/${params.id}/photos`} className="underline">
           Fotos
         </Link>
+        <Link href={`/dashboard/org/${params.id}/audit`} className="underline">
+          Auditoría
+        </Link>
       </div>
 
       {searchParams.error && (
