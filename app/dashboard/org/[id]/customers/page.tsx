@@ -41,7 +41,9 @@ export default async function CustomersPage({
         <ul className="flex flex-col gap-2">
           {customers?.map((c) => (
             <li key={c.id} className="border rounded px-3 py-2 text-sm">
-              <p className="font-medium">{c.name}</p>
+              <Link href={`/dashboard/org/${params.id}/customers/${c.id}`} className="font-medium underline">
+                {c.name}
+              </Link>
               <p className="text-gray-500">
                 {[c.email, c.phone, c.tax_id].filter(Boolean).join(" · ")}
               </p>

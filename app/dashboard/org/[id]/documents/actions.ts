@@ -51,3 +51,49 @@ export async function uploadDocument(orgId: string, formData: FormData) {
   revalidatePath(returnTo);
   redirect(returnTo);
 }
+
+export async function updateDocument(orgId: string, id: string, formData: FormData) {
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("documents")
+    .update({
+      document_type: (formData.get("document_type") as string) || null,
+      notes: (formData.get("notes") as string) || null,
+    })
+    .eq("id", id);
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/documents?error=` +
+        encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/documents`);
+}
+
+export async function deleteDocument(orgId: string, id: string) {
+  const supabase = await createClient();
+
+  const { data: doc } = await supabase
+    .from("documents")
+    .select("file_path")
+    .eq("id", id)
+    .single();
+
+  if (doc) {
+    await supabase.storage.from("documents").remove([doc.file_path]);
+  }
+
+  const { error } = await supabase.from("documents").delete().eq("id", id);
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/documents?error=` +
+        encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/documents`);
+}

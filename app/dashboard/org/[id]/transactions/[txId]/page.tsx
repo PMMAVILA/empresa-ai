@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { addPayment } from "../actions";
+import { addPayment, updateTransaction, deleteTransaction } from "../actions";
 import { uploadDocument } from "../../documents/actions";
+import { DeleteButton } from "@/components/DeleteButton";
 
 export default async function TransactionDetailPage({
   params,
@@ -78,6 +79,35 @@ export default async function TransactionDetailPage({
           {searchParams.error}
         </p>
       )}
+
+      <div className="w-full max-w-md flex flex-col gap-3">
+        <h2 className="text-sm font-semibold text-gray-500">Editar</h2>
+        <form
+          action={updateTransaction.bind(null, params.id, params.txId)}
+          className="flex flex-col gap-2"
+        >
+          <input
+            name="transaction_date"
+            type="date"
+            required
+            defaultValue={tx.transaction_date}
+            className="border rounded px-3 py-2 text-sm"
+          />
+          <input
+            name="description"
+            placeholder="Descripción"
+            defaultValue={tx.description ?? ""}
+            className="border rounded px-3 py-2 text-sm"
+          />
+          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
+            Guardar cambios
+          </button>
+        </form>
+        <DeleteButton
+          action={deleteTransaction.bind(null, params.id, params.txId)}
+          confirmText="¿Eliminar esta transacción? También se borran sus líneas y pagos. Esta acción no se puede deshacer."
+        />
+      </div>
 
       <div className="w-full max-w-md flex flex-col gap-3">
         <h2 className="text-sm font-semibold text-gray-500">Documentos</h2>

@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Sub-pasada 7 completa (voz gratis — Edge TTS)
+## Estado actual: Sub-pasada 8 completa (edición/borrado de registros)
 
 Completado:
 
@@ -301,6 +301,30 @@ Completado:
       (`experimental.serverComponentsExternalPackages`). Voz
       `es-US-PalomaNeural`. Verificado con audio real generado y
       reproducido en el navegador.
+
+- [x] Edición/borrado de registros de negocio (Sub-pasada 8): clientes,
+      proveedores, productos, transacciones, documentos y fotos ya se
+      pueden editar y borrar — antes solo se podía crear y listar.
+      `components/DeleteButton.tsx` (primer componente compartido del
+      proyecto) confirma antes de ejecutar cualquier borrado.
+      `lib/supabase/errors.ts` traduce el error de violación de FK
+      (código Postgres `23503`) a un mensaje humano — la RLS ya tenía
+      todo listo para esto (`"org members can update"`/`"org admins
+      can delete"`, patrón del Paso 5), y la integridad referencial ya
+      existente hizo la mayor parte del trabajo pesado: borrar un
+      cliente/proveedor con transacciones, o un producto vendido/con
+      stock, queda bloqueado automáticamente (antes se veía el error
+      crudo de Postgres, ahora un mensaje claro). Transacciones: solo
+      se editan `description`/`transaction_date` (no el total ni las
+      líneas — eso lo calcula la RPC atómicamente al crear, y
+      reabrirlo con pagos ya registrados es un problema de negocio
+      aparte); al borrar, `transaction_items`/`payments` se van solos
+      por `on delete cascade`. Documentos/fotos: el borrado limpia
+      también el archivo del bucket de Storage, no solo la fila.
+      Auditoría automática (Paso 9) cubre todo esto sin código extra
+      — se confirmó en vivo hasta el cascade de `transaction_items`.
+      Verificado en el navegador con las 6 entidades, incluyendo el
+      caso de bloqueo por integridad referencial.
 
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { uploadDocument } from "./actions";
+import { uploadDocument, updateDocument, deleteDocument } from "./actions";
+import { DeleteButton } from "@/components/DeleteButton";
 
 export default async function DocumentsPage({
   params,
@@ -69,6 +70,35 @@ export default async function DocumentsPage({
                 </p>
               )}
               {d.notes && <p className="text-gray-500">{d.notes}</p>}
+              <form
+                action={updateDocument.bind(null, params.id, d.id)}
+                className="flex gap-1 mt-2"
+              >
+                <select
+                  name="document_type"
+                  defaultValue={d.document_type ?? ""}
+                  className="border rounded px-2 py-1 text-xs"
+                >
+                  <option value="">-- tipo --</option>
+                  <option value="invoice">Factura</option>
+                  <option value="receipt">Boleta/Recibo</option>
+                  <option value="contract">Contrato</option>
+                  <option value="other">Otro</option>
+                </select>
+                <input
+                  name="notes"
+                  placeholder="Notas"
+                  defaultValue={d.notes ?? ""}
+                  className="border rounded px-2 py-1 text-xs flex-1"
+                />
+                <button type="submit" className="border rounded px-2 py-1 text-xs">
+                  Guardar
+                </button>
+              </form>
+              <DeleteButton
+                action={deleteDocument.bind(null, params.id, d.id)}
+                confirmText="¿Eliminar este documento? Se borra también el archivo. Esta acción no se puede deshacer."
+              />
             </li>
           ))}
           {documentsWithUrls.length === 0 && (

@@ -41,9 +41,9 @@ export default async function ProductsPage({
         <ul className="flex flex-col gap-2">
           {products?.map((p) => (
             <li key={p.id} className="border rounded px-3 py-2 text-sm">
-              <p className="font-medium">
+              <Link href={`/dashboard/org/${params.id}/products/${p.id}`} className="font-medium underline">
                 {p.name} {p.sku && <span className="text-gray-400">({p.sku})</span>}
-              </p>
+              </Link>
               <p className="text-gray-500">
                 {p.price != null && `Precio: ${p.price}`}
                 {p.price != null && p.cost != null && " · "}

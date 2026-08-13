@@ -40,3 +40,46 @@ export async function uploadPhoto(orgId: string, formData: FormData) {
 
   revalidatePath(`/dashboard/org/${orgId}/photos`);
 }
+
+export async function updatePhoto(orgId: string, id: string, formData: FormData) {
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("photos")
+    .update({ description: (formData.get("description") as string) || null })
+    .eq("id", id);
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/photos?error=` +
+        encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/photos`);
+}
+
+export async function deletePhoto(orgId: string, id: string) {
+  const supabase = await createClient();
+
+  const { data: photo } = await supabase
+    .from("photos")
+    .select("file_path")
+    .eq("id", id)
+    .single();
+
+  if (photo) {
+    await supabase.storage.from("photos").remove([photo.file_path]);
+  }
+
+  const { error } = await supabase.from("photos").delete().eq("id", id);
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/photos?error=` +
+        encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/photos`);
+}

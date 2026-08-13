@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { friendlyDeleteError } from "@/lib/supabase/errors";
 
 export async function createTransaction(orgId: string, formData: FormData) {
   const supabase = await createClient();
@@ -62,4 +63,52 @@ export async function addPayment(
   }
 
   revalidatePath(`/dashboard/org/${orgId}/transactions/${txId}`);
+}
+
+// Solo se editan campos seguros — description/transaction_date. El
+// total y las líneas los calcula create_transaction atómicamente al
+// crear; reabrir ese cálculo después de que puede haber pagos
+// registrados es un problema de negocio aparte, fuera de esta tarea.
+export async function updateTransaction(orgId: string, txId: string, formData: FormData) {
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("transactions")
+    .update({
+      description: (formData.get("description") as string) || null,
+      transaction_date: formData.get("transaction_date") as string,
+    })
+    .eq("id", txId);
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/transactions/${txId}?error=` +
+        encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/transactions/${txId}`);
+  redirect(`/dashboard/org/${orgId}/transactions/${txId}`);
+}
+
+export async function deleteTransaction(orgId: string, txId: string) {
+  const supabase = await createClient();
+
+  // transaction_items y payments se borran solos (on delete cascade).
+  const { error } = await supabase.from("transactions").delete().eq("id", txId);
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/transactions/${txId}?error=` +
+        encodeURIComponent(
+          friendlyDeleteError(
+            error,
+            "tiene un movimiento de inventario vinculado — desvinculalo o borralo primero"
+          )
+        )
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/transactions`);
+  redirect(`/dashboard/org/${orgId}/transactions`);
 }

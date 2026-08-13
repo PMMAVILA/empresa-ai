@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { uploadPhoto } from "./actions";
+import { uploadPhoto, updatePhoto, deletePhoto } from "./actions";
+import { DeleteButton } from "@/components/DeleteButton";
 
 export default async function PhotosPage({
   params,
@@ -50,13 +51,30 @@ export default async function PhotosPage({
         <div className="grid grid-cols-2 gap-2">
           {photosWithUrls.map((p) =>
             p.signedUrl ? (
-              <a key={p.id} href={p.signedUrl} target="_blank">
-                <img
-                  src={p.signedUrl}
-                  alt={p.description ?? ""}
-                  className="w-full h-32 object-cover rounded border"
+              <div key={p.id} className="flex flex-col gap-1">
+                <a href={p.signedUrl} target="_blank">
+                  <img
+                    src={p.signedUrl}
+                    alt={p.description ?? ""}
+                    className="w-full h-32 object-cover rounded border"
+                  />
+                </a>
+                <form action={updatePhoto.bind(null, params.id, p.id)} className="flex gap-1">
+                  <input
+                    name="description"
+                    placeholder="Descripción"
+                    defaultValue={p.description ?? ""}
+                    className="border rounded px-2 py-1 text-xs flex-1"
+                  />
+                  <button type="submit" className="border rounded px-2 py-1 text-xs">
+                    Guardar
+                  </button>
+                </form>
+                <DeleteButton
+                  action={deletePhoto.bind(null, params.id, p.id)}
+                  confirmText="¿Eliminar esta foto? Esta acción no se puede deshacer."
                 />
-              </a>
+              </div>
             ) : null
           )}
         </div>
