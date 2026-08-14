@@ -19,7 +19,7 @@ export default async function CustomerDetailPage({
 
   const { data: customer } = await supabase
     .from("customers")
-    .select("id, name, email, phone, tax_id")
+    .select("id, name, email, phone, tax_id, address")
     .eq("id", params.customerId)
     .single();
 
@@ -68,6 +68,12 @@ export default async function CustomerDetailPage({
           name="tax_id"
           placeholder="RUC/DNI"
           defaultValue={customer.tax_id ?? ""}
+          className="border rounded px-3 py-2 text-sm"
+        />
+        <input
+          name="address"
+          placeholder="Dirección"
+          defaultValue={customer.address ?? ""}
           className="border rounded px-3 py-2 text-sm"
         />
         <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">

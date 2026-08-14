@@ -19,7 +19,7 @@ export default async function SupplierDetailPage({
 
   const { data: supplier } = await supabase
     .from("suppliers")
-    .select("id, name, email, phone, tax_id")
+    .select("id, name, email, phone, tax_id, address")
     .eq("id", params.supplierId)
     .single();
 
@@ -68,6 +68,12 @@ export default async function SupplierDetailPage({
           name="tax_id"
           placeholder="RUC/DNI"
           defaultValue={supplier.tax_id ?? ""}
+          className="border rounded px-3 py-2 text-sm"
+        />
+        <input
+          name="address"
+          placeholder="Dirección"
+          defaultValue={supplier.address ?? ""}
           className="border rounded px-3 py-2 text-sm"
         />
         <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">

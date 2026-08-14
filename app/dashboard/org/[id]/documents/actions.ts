@@ -176,8 +176,10 @@ export async function confirmDocumentExtraction(
     .update({
       document_type: (formData.get("document_type") as string) || null,
       provider: (formData.get("provider") as string) || null,
+      provider_tax_id: (formData.get("provider_tax_id") as string) || null,
       document_number: (formData.get("document_number") as string) || null,
       issue_date: (formData.get("issue_date") as string) || null,
+      issue_time: (formData.get("issue_time") as string) || null,
       due_date: (formData.get("due_date") as string) || null,
       currency: (formData.get("currency") as string) || null,
       total: total ? Number(total) : null,
@@ -209,4 +211,71 @@ export async function discardDocumentExtraction(orgId: string, documentId: strin
   await supabase.from("pending_document_extractions").delete().eq("document_id", documentId);
 
   revalidatePath(`/dashboard/org/${orgId}/documents`);
+}
+
+// A pedido del usuario: un documento ya confirmado con datos de
+// proveedor (nombre + RUC) se puede registrar como proveedor real de
+// un clic, para poder recontactarlo o agendarlo después — sin tener
+// que volver a tipear el nombre a mano en /suppliers. Chequea
+// duplicados por nombre antes de insertar, mismo criterio que ya usa
+// el agente de IA en lib/ai/tools/suppliers.ts (acá no existía
+// todavía porque este formulario es de uso humano, no del agente).
+export async function createSupplierFromDocument(orgId: string, documentId: string) {
+  const supabase = await createClient();
+
+  const { data: doc } = await supabase
+    .from("documents")
+    .select("provider, provider_tax_id, extracted_data")
+    .eq("id", documentId)
+    .single();
+
+  if (!doc?.provider) {
+    redirect(
+      `/dashboard/org/${orgId}/documents?error=` +
+        encodeURIComponent("Este documento no tiene un proveedor confirmado todavía")
+    );
+  }
+
+  const { data: existing } = await supabase
+    .from("suppliers")
+    .select("id")
+    .eq("organization_id", orgId)
+    .ilike("name", doc.provider)
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    redirect(
+      `/dashboard/org/${orgId}/documents?error=` +
+        encodeURIComponent(`Ya existe un proveedor llamado "${doc.provider}".`)
+    );
+  }
+
+  // Teléfono/email/dirección viven en extracted_data (son datos del
+  // proveedor, no del documento en sí, así que no tienen columna
+  // propia en `documents`) — se completan si la extracción los pudo
+  // leer, quedan en null si no.
+  const extracted = (doc.extracted_data as {
+    provider_phone?: string | null;
+    provider_email?: string | null;
+    provider_address?: string | null;
+  } | null) ?? {};
+
+  const { error } = await supabase.from("suppliers").insert({
+    organization_id: orgId,
+    name: doc.provider,
+    tax_id: doc.provider_tax_id,
+    phone: extracted.provider_phone ?? null,
+    email: extracted.provider_email ?? null,
+    address: extracted.provider_address ?? null,
+  });
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/documents?error=` +
+        encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/documents`);
+  revalidatePath(`/dashboard/org/${orgId}/suppliers`);
 }

@@ -8,6 +8,7 @@ import {
   requestDocumentExtraction,
   confirmDocumentExtraction,
   discardDocumentExtraction,
+  createSupplierFromDocument,
 } from "./actions";
 import { DeleteButton } from "@/components/DeleteButton";
 
@@ -27,7 +28,7 @@ export default async function DocumentsPage({
   const { data: documents } = await supabase
     .from("documents")
     .select(
-      "id, file_path, document_type, notes, linked_entity_type, linked_entity_id, created_at, provider, document_number, issue_date, due_date, currency, total, confidence_score"
+      "id, file_path, document_type, notes, linked_entity_type, linked_entity_id, created_at, provider, provider_tax_id, document_number, issue_date, issue_time, due_date, currency, total, confidence_score"
     )
     .eq("organization_id", params.id)
     .order("created_at", { ascending: false });
@@ -91,16 +92,29 @@ export default async function DocumentsPage({
 
               {d.document_number || d.total ? (
                 <p className="text-gray-500 text-xs mt-1">
-                  {d.provider && <>{d.provider} · </>}
+                  {d.provider && <>{d.provider}{d.provider_tax_id && ` (${d.provider_tax_id})`} · </>}
                   {d.document_number && <>N° {d.document_number} · </>}
                   {d.total != null && (
                     <>
                       {d.currency ?? ""} {d.total}
                     </>
                   )}
-                  {d.issue_date && <> · {d.issue_date}</>}
+                  {d.issue_date && (
+                    <>
+                      {" "}
+                      · {d.issue_date}
+                      {d.issue_time && ` ${d.issue_time}`}
+                    </>
+                  )}
                 </p>
               ) : null}
+              {d.provider && !d.pending && (
+                <form action={createSupplierFromDocument.bind(null, params.id, d.id)}>
+                  <button type="submit" className="text-xs underline text-gray-500">
+                    Registrar "{d.provider}" como proveedor
+                  </button>
+                </form>
+              )}
 
               {d.pending ? (
                 <form
@@ -126,12 +140,34 @@ export default async function DocumentsPage({
                     <option value="contract">Contrato</option>
                     <option value="other">Otro</option>
                   </select>
-                  <input
-                    name="provider"
-                    placeholder="Proveedor"
-                    defaultValue={d.pending.extracted.provider ?? ""}
-                    className="border rounded px-2 py-1 text-xs"
-                  />
+                  <div className="flex gap-1">
+                    <input
+                      name="provider"
+                      placeholder="Proveedor"
+                      defaultValue={d.pending.extracted.provider ?? ""}
+                      className="border rounded px-2 py-1 text-xs flex-1"
+                    />
+                    <input
+                      name="provider_tax_id"
+                      placeholder="RUC/DNI proveedor"
+                      defaultValue={d.pending.extracted.provider_tax_id ?? ""}
+                      className="border rounded px-2 py-1 text-xs w-28"
+                    />
+                  </div>
+                  {(d.pending.extracted.provider_phone ||
+                    d.pending.extracted.provider_email ||
+                    d.pending.extracted.provider_address) && (
+                    <p className="text-xs text-gray-500">
+                      Contacto del proveedor leído: {[
+                        d.pending.extracted.provider_phone,
+                        d.pending.extracted.provider_email,
+                        d.pending.extracted.provider_address,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}{" "}
+                      — se usa al registrarlo como proveedor.
+                    </p>
+                  )}
                   <input
                     name="document_number"
                     placeholder="N° comprobante"
@@ -144,6 +180,12 @@ export default async function DocumentsPage({
                       type="date"
                       defaultValue={d.pending.extracted.issue_date ?? ""}
                       className="border rounded px-2 py-1 text-xs flex-1"
+                    />
+                    <input
+                      name="issue_time"
+                      type="time"
+                      defaultValue={d.pending.extracted.issue_time ?? ""}
+                      className="border rounded px-2 py-1 text-xs w-24"
                     />
                     <input
                       name="due_date"
@@ -168,6 +210,27 @@ export default async function DocumentsPage({
                       className="border rounded px-2 py-1 text-xs flex-1"
                     />
                   </div>
+                  {d.pending.extracted.items?.length > 0 && (
+                    <div className="text-xs border-t pt-1 mt-1">
+                      <p className="text-gray-500">Ítems leídos (revisá contra el documento):</p>
+                      <ul className="flex flex-col gap-0.5">
+                        {d.pending.extracted.items.map(
+                          (
+                            it: { description: string; quantity: number | null; unit_price: number | null; subtotal: number | null },
+                            i: number
+                          ) => (
+                            <li key={i} className="flex justify-between gap-2">
+                              <span>
+                                {it.description}
+                                {it.quantity != null && ` × ${it.quantity}`}
+                              </span>
+                              <span>{it.subtotal ?? it.unit_price ?? ""}</span>
+                            </li>
+                          )
+                        )}
+                      </ul>
+                    </div>
+                  )}
                   <div className="flex gap-2 mt-1">
                     <button type="submit" className="bg-black text-white rounded px-2 py-1 text-xs">
                       Confirmar y guardar

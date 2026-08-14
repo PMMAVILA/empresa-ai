@@ -15,6 +15,10 @@ type ToolChoice = "required" | "auto" | "none";
 // que el catch de cada llamada haga su trabajo normal.
 const PROVIDER_TIMEOUT_MS = 20_000;
 
+// La visión (OCR) es más lenta que un chat normal — procesar una
+// imagen real tarda más que generar texto.
+const VISION_TIMEOUT_MS = 30_000;
+
 // Forma normalizada de la decisión del orquestador, sin importar cuál
 // de los tres proveedores terminó respondiendo.
 type OrchestratorMessage = {
@@ -108,7 +112,7 @@ export async function callGemini(system: string, messages: ChatMessage[]) {
 // base64. El archivo nunca sale de este servidor hacia otro lado más
 // que Gemini.
 async function fetchAsBase64(url: string): Promise<{ data: string; mimeType: string }> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
+  const res = await fetch(url, { signal: AbortSignal.timeout(VISION_TIMEOUT_MS) });
   if (!res.ok) {
     throw new Error(`No se pudo descargar el archivo para OCR: ${res.status}`);
   }
@@ -133,7 +137,7 @@ export async function callGeminiVision(imageUrl: string, prompt: string): Promis
           },
         ],
       }),
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
     }
   );
   if (!res.ok) {
@@ -142,6 +146,78 @@ export async function callGeminiVision(imageUrl: string, prompt: string): Promis
   const json = await res.json();
   const parts = json.candidates?.[0]?.content?.parts ?? [];
   return parts.map((p: { text?: string }) => p.text ?? "").join("");
+}
+
+// Respaldo de callGeminiVision. Probado empíricamente contra 4
+// modelos de visión gratis de NVIDIA (90B: nunca responde a tiempo,
+// ni con 60s; 11B: responde rápido pero se niega a leer facturas en
+// español — "no puedo leer ese idioma"; phi-3-vision: no disponible
+// para esta cuenta, 404; nemotron-nano-12b-v2-vl: no recibe bien la
+// imagen en ningún formato probado) — ninguno sirve como respaldo
+// real. google/gemma-4-26b-a4b-it:free por OpenRouter sí: coherente,
+// ~4s, sin rechazos. Es el mismo modelo que ya se había evaluado como
+// alternativa para el orquestador de chat (Sub-pasada 4) — acá se usa
+// solo para el respaldo de OCR, que es mucho menos frecuente que el
+// chat, así que el cupo compartido de OpenRouter (50/día) alcanza.
+export async function callOpenRouterVision(
+  imageUrl: string,
+  prompt: string,
+  model = process.env.OPENROUTER_VISION_MODEL || "google/gemma-4-26b-a4b-it:free"
+): Promise<string> {
+  const { data, mimeType } = await fetchAsBase64(imageUrl);
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: prompt },
+            { type: "image_url", image_url: { url: `data:${mimeType};base64,${data}` } },
+          ],
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new Error(`OpenRouter vision respondió ${res.status}: ${await res.text()}`);
+  }
+  const json = await res.json();
+  return json.choices?.[0]?.message?.content ?? "";
+}
+
+// Punto de entrada único para OCR/visión: intenta Gemini primero, y si
+// falla (rate limit, timeout, lo que sea) pasa a un respaldo — mismo
+// criterio de resiliencia que callOrchestrator más abajo, para que el
+// bug real que se vio en vivo (Gemini sin cupo diario, 20 pedidos)
+// no deje sin OCR a la app. Cadena de 3, no 2: se vio en vivo que
+// Gemini directo y "google/gemma-...:free" por OpenRouter en realidad
+// comparten la MISMA infraestructura de fondo (Google AI Studio) — un
+// 429 ahí tira abajo los dos a la vez. El tercer nivel usa un modelo
+// de NVIDIA (infraestructura genuinamente distinta) para que un
+// respaldo real exista incluso cuando Google entero está saturado.
+export async function callVisionWithFailover(imageUrl: string, prompt: string): Promise<string> {
+  const chain: [string, () => Promise<string>][] = [
+    ["Gemini", () => callGeminiVision(imageUrl, prompt)],
+    ["OpenRouter/Google", () => callOpenRouterVision(imageUrl, prompt, "google/gemma-4-26b-a4b-it:free")],
+    ["OpenRouter/NVIDIA", () => callOpenRouterVision(imageUrl, prompt, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free")],
+  ];
+  let lastError: unknown;
+  for (const [name, fn] of chain) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      console.error(`Vision: ${name} falló, probando el siguiente.`, err);
+    }
+  }
+  throw lastError;
 }
 
 // --- Orquestador con tool-calling real, y failover entre proveedores ---

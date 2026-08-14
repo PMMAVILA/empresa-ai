@@ -18,7 +18,7 @@ export default async function SuppliersPage({
 
   const { data: suppliers } = await supabase
     .from("suppliers")
-    .select("id, name, email, phone, tax_id")
+    .select("id, name, email, phone, tax_id, address")
     .eq("organization_id", params.id)
     .order("created_at", { ascending: false });
 
@@ -47,6 +47,7 @@ export default async function SuppliersPage({
               <p className="text-gray-500">
                 {[s.email, s.phone, s.tax_id].filter(Boolean).join(" · ")}
               </p>
+              {s.address && <p className="text-gray-500">{s.address}</p>}
             </li>
           ))}
           {suppliers?.length === 0 && (
@@ -62,6 +63,7 @@ export default async function SuppliersPage({
           <input name="email" type="email" placeholder="Email" className="border rounded px-3 py-2 text-sm" />
           <input name="phone" placeholder="Teléfono" className="border rounded px-3 py-2 text-sm" />
           <input name="tax_id" placeholder="RUC/DNI" className="border rounded px-3 py-2 text-sm" />
+          <input name="address" placeholder="Dirección" className="border rounded px-3 py-2 text-sm" />
           <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
             Agregar proveedor
           </button>

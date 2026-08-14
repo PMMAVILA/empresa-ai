@@ -349,6 +349,40 @@ Completado:
       puede apoyarse en estos campos. Verificado con una factura real
       subida en el navegador.
 
+- [x] OCR/visión — resiliencia y calidad (Sub-pasada 9): el Paso 14
+      original dependía únicamente de Gemini, sin respaldo — si se
+      agotaba la cuota gratis (20/día) la extracción quedaba
+      completamente caída. `callVisionWithFailover` (`lib/ai/providers.ts`)
+      agrega una cadena de 3 proveedores: Gemini directo → OpenRouter
+      (`google/gemma-4-26b-a4b-it:free`) → OpenRouter
+      (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`). Se probaron
+      empíricamente 4 modelos de NVIDIA NIM directo (Llama 3.2 90B/11B
+      vision, Phi-3 vision, Nemotron nano VL) y ninguno sirvió para OCR
+      real (timeouts, rechazo por idioma, 404, o "no puedo ver la
+      imagen") — se descartaron con evidencia, no por suposición. Se
+      detectó además que Gemini directo y el modelo de Google vía
+      OpenRouter comparten la misma infraestructura de fondo ("Google AI
+      Studio"), así que ambos caen juntos ante un problema de Google —
+      por eso el tercer nivel usa un modelo respaldado por NVIDIA (vía
+      OpenRouter) para tener diversidad real de infraestructura, no solo
+      un nombre de proveedor distinto. También se corrigieron dos bugs
+      de calidad encontrados con facturas reales: fechas en formato
+      DD/MM/YYYY (convención peruana) que se leían al revés, y — el más
+      importante — el modelo confundía al PROVEEDOR (quien emite la
+      factura, en el encabezado) con el CLIENTE (a quien se factura,
+      etiquetado "RAZÓN SOCIAL:"/"RUC:"/"DIRECCIÓN:" en el cuerpo del
+      documento) porque una factura peruana típica menciona ambas
+      empresas; el prompt de extracción ahora explica la diferencia
+      explícitamente (`lib/ai/vision.ts`). Se agregó también
+      `provider_tax_id` (RUC) e `issue_time` a la extracción, y un botón
+      "Registrar como proveedor" que crea el proveedor en la base
+      (con teléfono/email/dirección si el documento los trae) sin
+      duplicar si ya existe uno con ese nombre. De paso se encontró que
+      el campo `address` de `customers`/`suppliers` (existente desde el
+      Paso 6) nunca se mostraba ni se podía editar en la interfaz — se
+      agregó a las listas y a los formularios de alta/edición de ambas
+      entidades. Verificado en vivo con facturas reales.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -404,7 +438,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 11 | Crear agente IA | ✅ Avanzado (`Sub-pasada 4`, orquestador real) |
 | 12 | Conectar herramientas del agente con la BD | ✅ Avanzado (`Sub-pasada 4`, 13 herramientas conectadas) |
 | 13 | Crear entrada conversacional | ✅ Avanzado (texto + voz, `Sub-pasada 3`+`4`; confirmación real antes de ejecutar, no el pipeline formal de Intent/Entity Detection de la sección 12, pero cumple el objetivo) |
-| 14 | OCR/visión | ✅ Avanzado (`Paso 14`, extracción vía Gemini con confirmación del usuario) |
+| 14 | OCR/visión | ✅ Avanzado (`Paso 14`+`Sub-pasada 9`, extracción con failover de 3 proveedores y confirmación del usuario) |
 | 15 | Deduplicación | ⬜ Pendiente (solo existe una versión mínima: chequeo de nombre duplicado en `create_customer`/`create_supplier`/`create_product`, `Sub-pasada 4` — ahora que el Paso 14 ya deja `document_number`/`total`/`issue_date` en `documents`, el sistema completo de la sección 15 puede apoyarse en esos campos) |
 | 16 | Búsqueda semántica | ⬜ Pendiente |
 | 17 | Dashboard | ⬜ Pendiente |
@@ -434,10 +468,11 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 6 | Tablas reales en el chat | ✅ Avanzado |
 | 7 | Voz gratis — Edge TTS | ✅ Avanzado |
 | 8 | Edición/borrado de registros de negocio | ✅ Avanzado |
+| 9 | OCR/visión — resiliencia y calidad (failover multi-proveedor, RUC, fixes de extracción) | ✅ Avanzado |
 
-### Conteo total (38 puntos)
+### Conteo total (39 puntos)
 
-- **Avanzados: 22** (Pasos 1–14 de la spec + las 8 Sub-pasadas)
+- **Avanzados: 23** (Pasos 1–14 de la spec + las 9 Sub-pasadas)
 - **Pendientes: 16** (Pasos 15–30 de la spec)
 
 ## Instalar y correr

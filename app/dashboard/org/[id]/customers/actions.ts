@@ -14,6 +14,7 @@ export async function createCustomer(orgId: string, formData: FormData) {
     email: (formData.get("email") as string) || null,
     phone: (formData.get("phone") as string) || null,
     tax_id: (formData.get("tax_id") as string) || null,
+    address: (formData.get("address") as string) || null,
   });
 
   if (error) {
@@ -36,6 +37,7 @@ export async function updateCustomer(orgId: string, id: string, formData: FormDa
       email: (formData.get("email") as string) || null,
       phone: (formData.get("phone") as string) || null,
       tax_id: (formData.get("tax_id") as string) || null,
+      address: (formData.get("address") as string) || null,
     })
     .eq("id", id);
 
