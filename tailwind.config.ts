@@ -13,6 +13,12 @@ const config: Config = {
           orange: "#FF7A1A",
           spark: "#FF3D1F",
           ghost: "#2E5A88",
+          // Único color fuera de la paleta ámbar/oscura del tema
+          // Crysis (Paso 17, dashboard) — justificado porque "verde =
+          // gana plata" es información funcional (profit), no
+          // decoración (regla color-not-decorative-only). Las
+          // pérdidas reusan core.spark en vez de sumar un rojo nuevo.
+          profit: "#22C55E",
         },
         // Remapeo de los tokens de Tailwind que ya usa el proyecto,
         // para que todo el UI existente adopte el tema sin editar
@@ -31,6 +37,35 @@ const config: Config = {
       fontFamily: {
         display: ["var(--font-display)"],
         body: ["var(--font-body)"],
+      },
+      // Paso 17 (dashboard): entrada con stagger para las tarjetas
+      // KPI y crecimiento de barras del gráfico de tendencia. Solo
+      // transform/opacity (compositor-friendly, criterio de
+      // emil-design-eng) — respeta prefers-reduced-motion, ya
+      // manejado globalmente en app/globals.css. Duración corta a
+      // propósito: esta es la home de la organización, se va a ver
+      // muchas veces por día — "decenas de veces/día → reducir
+      // drásticamente" (find-animation-opportunities), no es un
+      // momento raro/onboarding que se banque una animación larga.
+      keyframes: {
+        fadeInUp: {
+          "0%": { opacity: "0", transform: "translateY(6px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+        growY: {
+          "0%": { transform: "scaleY(0)" },
+          "100%": { transform: "scaleY(1)" },
+        },
+      },
+      animation: {
+        "fade-in-up": "fadeInUp 220ms cubic-bezier(0.23,1,0.32,1) both",
+        "grow-y": "growY 260ms cubic-bezier(0.23,1,0.32,1) both",
+      },
+      transitionTimingFunction: {
+        // Curva de ease-out más marcada que la nativa de CSS — se ve
+        // más "intencional" (criterio emil-design-eng: nunca usar
+        // ease-in en UI, y la ease-out nativa se siente débil).
+        "out-strong": "cubic-bezier(0.23, 1, 0.32, 1)",
       },
     },
     borderColor: ({ theme }) => ({

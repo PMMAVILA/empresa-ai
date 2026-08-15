@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 16 completo (Búsqueda semántica)
+## Estado actual: Paso 17 completo (Dashboard)
 
 Completado:
 
@@ -453,6 +453,37 @@ Completado:
       el volumen actual no aporta nada; se agrega después con `create
       index concurrently` cuando haga falta).
 
+- [x] Dashboard (Paso 17): `/dashboard/org/[id]` (la home de la
+      organización) ahora abre con 4 tarjetas KPI (ingresos/egresos/
+      utilidad del mes, caja histórica estimada) + un gráfico de
+      barras (ingresos vs. egresos, últimos 6 meses) — sin RPC ni
+      migración nueva, se agrega todo en server component desde
+      `transactions` (volumen chico). Construido con las skills de
+      diseño del proyecto: `ui-ux-pro-max` (patrón "Financial
+      Dashboard" + "Data-Dense") adaptado al tema propio de la app
+      ("Crysis", ámbar/oscuro) en vez de reemplazarlo — único color
+      nuevo es verde para utilidad positiva (`core.profit`), las
+      pérdidas reusan el rojo-naranja que ya existía. Animación de
+      entrada (stagger de tarjetas + barras que crecen) siguiendo
+      `apple-design`/`emil-design-eng`: solo `transform`/`opacity`,
+      curva `cubic-bezier(0.23,1,0.32,1)`, nunca `ease-in`. Duración
+      recortada a propósito (220-260ms, no 400-500ms) porque esta
+      página se visita muchas veces por día — autorevisión con el
+      criterio de `find-animation-opportunities` ("decenas de veces al
+      día → reducir drásticamente la animación"). `prefers-reduced-
+      motion` ya se manejaba global (`app/globals.css`), no hizo falta
+      tocarlo. Gráfico SVG accesible: cada barra lleva su valor exacto
+      en un `<title>`, no depende solo del alto visual. Verificado
+      contra una query SQL directa (números coinciden) — dato real: la
+      organización de prueba no tiene ingresos todavía, solo egresos,
+      así que también se armó el estado vacío ("sin transacciones
+      todavía") para cuando una organización recién arranca. El resto
+      de los widgets de la sección 11 (inventario, cuentas por cobrar/
+      pagar, alertas, proyecciones, campañas, proyectos, tareas,
+      reportes) quedan pendientes — dependen de entidades que no
+      existen todavía o de pasos posteriores (Paso 19 reportes, Paso
+      20 alertas).
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -511,7 +542,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 14 | OCR/visión | ✅ Avanzado (`Paso 14`+`Sub-pasada 9`, extracción con failover de 3 proveedores y confirmación del usuario) |
 | 15 | Deduplicación | ✅ Avanzado (`Paso 15`: registro automático + detección proveedor/monto/fecha/hash de archivo, pantalla "Posible duplicado encontrado" con las 3 acciones del spec) |
 | 16 | Búsqueda semántica | ✅ Avanzado (`Paso 16`: embeddings de Gemini, tool del agente + caja de búsqueda en /documents, verificado con caso semántico real) |
-| 17 | Dashboard | ⬜ Pendiente |
+| 17 | Dashboard | ✅ Avanzado (`Paso 17`: KPI cards + gráfico de tendencia, construido con skills de diseño/animación) |
 | 18 | Widgets | ⬜ Pendiente |
 | 19 | Reportes | ⬜ Pendiente |
 | 20 | Alertas | ⬜ Pendiente |
@@ -542,8 +573,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 
 ### Conteo total (39 puntos)
 
-- **Avanzados: 25** (Pasos 1–16 de la spec + las 9 Sub-pasadas)
-- **Pendientes: 14** (Pasos 17–30 de la spec)
+- **Avanzados: 26** (Pasos 1–17 de la spec + las 9 Sub-pasadas)
+- **Pendientes: 13** (Pasos 18–30 de la spec)
 
 ## Instalar y correr
 

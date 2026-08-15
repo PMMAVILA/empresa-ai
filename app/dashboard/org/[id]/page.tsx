@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { addMember } from "./actions";
+import { DashboardKpiCard } from "@/components/DashboardKpiCard";
+import { TrendChart } from "@/components/TrendChart";
 
 const ROLES = ["owner", "admin", "manager", "accountant", "employee", "viewer"];
 
@@ -39,6 +41,54 @@ export default async function OrgMembersPage({
     (m: any) => m.user_id === user.sub && ["owner", "admin"].includes(m.role)
   );
 
+  // Paso 17 (Dashboard, sección 11 de la spec): agregados de
+  // transacciones. Volumen chico (negocio real recién empezando) —
+  // se trae todo y se agrega acá en vez de sumar una RPC/migración
+  // solo para esto.
+  const { data: allTx } = await supabase
+    .from("transactions")
+    .select("type, total, transaction_date")
+    .eq("organization_id", params.id);
+
+  const now = new Date();
+  const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const monthly = new Map<string, { income: number; expense: number }>();
+  let incomeMonth = 0;
+  let expenseMonth = 0;
+  let incomeAll = 0;
+  let expenseAll = 0;
+
+  for (const tx of allTx ?? []) {
+    const total = Number(tx.total) || 0;
+    const key = (tx.transaction_date as string).slice(0, 7);
+    const bucket = monthly.get(key) ?? { income: 0, expense: 0 };
+    if (tx.type === "income") {
+      bucket.income += total;
+      incomeAll += total;
+      if (key === thisMonthKey) incomeMonth += total;
+    } else {
+      bucket.expense += total;
+      expenseAll += total;
+      if (key === thisMonthKey) expenseMonth += total;
+    }
+    monthly.set(key, bucket);
+  }
+
+  const utilidadMonth = incomeMonth - expenseMonth;
+  const caja = incomeAll - expenseAll;
+  const hasAnyData = (allTx?.length ?? 0) > 0;
+
+  const MONTH_LABELS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const last6Months = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const bucket = monthly.get(key) ?? { income: 0, expense: 0 };
+    return { label: MONTH_LABELS[d.getMonth()], income: bucket.income, expense: bucket.expense };
+  });
+
+  const fmt = (n: number) =>
+    new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }).format(n);
+
   return (
     <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
       <div className="w-full max-w-md flex flex-col gap-1 text-center">
@@ -46,6 +96,39 @@ export default async function OrgMembersPage({
           ← Mis organizaciones
         </Link>
         <h1 className="text-xl font-semibold">{org.name}</h1>
+      </div>
+
+      <div className="w-full max-w-3xl flex flex-col gap-4">
+        {hasAnyData ? (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <DashboardKpiCard label="Ingresos (mes)" value={fmt(incomeMonth)} index={0} tone="profit" />
+              <DashboardKpiCard label="Egresos (mes)" value={fmt(expenseMonth)} index={1} tone="loss" />
+              <DashboardKpiCard
+                label="Utilidad (mes)"
+                value={fmt(utilidadMonth)}
+                index={2}
+                tone={utilidadMonth >= 0 ? "profit" : "loss"}
+              />
+              <DashboardKpiCard
+                label="Caja"
+                value={fmt(caja)}
+                index={3}
+                hint="Estimada: ingresos − egresos históricos"
+              />
+            </div>
+            <div className="border rounded-lg p-4">
+              <h2 className="text-xs text-gray-500 mb-3">Ingresos vs. egresos — últimos 6 meses</h2>
+              <TrendChart data={last6Months} />
+            </div>
+          </>
+        ) : (
+          <div className="border rounded-lg p-6 text-center text-sm text-gray-500">
+            Todavía no hay transacciones cargadas — el dashboard va a
+            mostrar ingresos, egresos y utilidad apenas registres la
+            primera.
+          </div>
+        )}
       </div>
 
       <div className="flex gap-4 text-sm">
