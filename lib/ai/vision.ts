@@ -102,7 +102,16 @@ export async function extractDocumentData(
   try {
     raw = await callVisionWithFailover(imageUrl, EXTRACTION_PROMPT);
   } catch (err) {
-    return { success: false, error: (err as Error).message };
+    // Nunca mostrar el mensaje técnico crudo (excepciones en inglés,
+    // códigos HTTP, nombres de proveedor) — acá se cae toda la cadena
+    // de failover (los 3 proveedores fallaron), casi siempre por
+    // saturación/rate-limit externo momentáneo, no por un bug nuestro.
+    // El detalle técnico queda en el log del servidor para debug.
+    console.error("[vision] los 3 proveedores fallaron:", err);
+    return {
+      success: false,
+      error: "No se pudo leer el documento en este momento (los servicios de IA están saturados) — probá de nuevo en unos minutos.",
+    };
   }
 
   let parsedJson: unknown;

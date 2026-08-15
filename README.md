@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 14 completo (OCR/visión)
+## Estado actual: Paso 15 completo (Detección de duplicidad)
 
 Completado:
 
@@ -383,6 +383,46 @@ Completado:
       agregó a las listas y a los formularios de alta/edición de ambas
       entidades. Verificado en vivo con facturas reales.
 
+- [x] Detección de duplicidad (Paso 15): completa el
+      pipeline Archivo → OCR → extracción → validación → deduplicación
+      → registro (sección 14 de la spec) — hasta acá, confirmar un
+      documento solo guardaba metadata en `documents`, nunca creaba el
+      gasto real. Ahora, al confirmar una factura/boleta con proveedor
+      y total (y moneda PEN — sin soporte multi-moneda todavía en
+      `create_transaction`), se resuelve/crea el proveedor y se busca
+      un "posible duplicado": mismo proveedor + monto (±0.01) + fecha
+      (±3 días) sin documento ya vinculado, siguiendo el criterio de
+      la sección 15. Si hay candidato, pantalla "Posible duplicado
+      encontrado" con las 3 acciones del spec (Asociar documento /
+      Crear nuevo movimiento / Revisar); si no, se crea la transacción
+      sola vía la RPC `create_transaction` (Paso 8) y se vincula el
+      documento (`linked_entity_id`, ya existente). Nuevo módulo
+      `lib/documents/duplicate-matching.ts`. También se cerró un hueco
+      de consistencia: `createCustomer`/`createSupplier`/`createProduct`
+      (formularios humanos) no chequeaban nombre duplicado, aunque las
+      tools del agente IA sí — mismo criterio `.ilike` ahora en los
+      tres. Subir el mismo archivo dos veces avisa (por `file_hash`,
+      ya existente) sin bloquear la subida.
+
+      **Bug real encontrado probando en vivo** (no solo teórico): al
+      subir la misma foto de una factura dos veces, el OCR transcribió
+      el nombre del proveedor con una variación mínima entre corridas
+      ("LOS POZOS MAVILA" vs "LOS POZOS - MAVILA"), y como la
+      resolución de proveedor buscaba por nombre exacto, la segunda
+      confirmación no encontró el candidato y creó una transacción
+      duplicada. Corregido con dos cambios: (1) nueva señal de
+      duplicado por `file_hash` — si es literalmente el mismo archivo
+      y ya generó una transacción, es candidato sin importar cómo se
+      leyó el proveedor esa vez; (2) la resolución de proveedor ahora
+      prioriza el RUC (`provider_tax_id`, estable) sobre el nombre
+      (variable entre lecturas de IA). También se corrigió que un
+      fallo total de los 3 proveedores de visión mostraba el mensaje
+      técnico crudo (`DOMException [TimeoutError]...`) en vez de uno
+      amigable. Verificado en vivo: se encontraron y limpiaron (con
+      confirmación del usuario en cada paso) una transacción y tres
+      proveedores duplicados reales que ese bug ya había generado en
+      la base de datos de producción.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -439,7 +479,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 12 | Conectar herramientas del agente con la BD | ✅ Avanzado (`Sub-pasada 4`, 13 herramientas conectadas) |
 | 13 | Crear entrada conversacional | ✅ Avanzado (texto + voz, `Sub-pasada 3`+`4`; confirmación real antes de ejecutar, no el pipeline formal de Intent/Entity Detection de la sección 12, pero cumple el objetivo) |
 | 14 | OCR/visión | ✅ Avanzado (`Paso 14`+`Sub-pasada 9`, extracción con failover de 3 proveedores y confirmación del usuario) |
-| 15 | Deduplicación | ⬜ Pendiente (solo existe una versión mínima: chequeo de nombre duplicado en `create_customer`/`create_supplier`/`create_product`, `Sub-pasada 4` — ahora que el Paso 14 ya deja `document_number`/`total`/`issue_date` en `documents`, el sistema completo de la sección 15 puede apoyarse en esos campos) |
+| 15 | Deduplicación | ✅ Avanzado (`Paso 15`: registro automático + detección proveedor/monto/fecha/hash de archivo, pantalla "Posible duplicado encontrado" con las 3 acciones del spec) |
 | 16 | Búsqueda semántica | ⬜ Pendiente |
 | 17 | Dashboard | ⬜ Pendiente |
 | 18 | Widgets | ⬜ Pendiente |
@@ -472,8 +512,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 
 ### Conteo total (39 puntos)
 
-- **Avanzados: 23** (Pasos 1–14 de la spec + las 9 Sub-pasadas)
-- **Pendientes: 16** (Pasos 15–30 de la spec)
+- **Avanzados: 24** (Pasos 1–15 de la spec + las 9 Sub-pasadas)
+- **Pendientes: 15** (Pasos 16–30 de la spec)
 
 ## Instalar y correr
 

@@ -8,9 +8,27 @@ import { friendlyDeleteError } from "@/lib/supabase/errors";
 export async function createSupplier(orgId: string, formData: FormData) {
   const supabase = await createClient();
 
+  const name = formData.get("name") as string;
+
+  // Mismo chequeo que ya usa lib/ai/tools/suppliers.ts para el
+  // agente — acá faltaba en el formulario humano.
+  const { data: existing } = await supabase
+    .from("suppliers")
+    .select("id, name")
+    .eq("organization_id", orgId)
+    .ilike("name", name)
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    redirect(
+      `/dashboard/org/${orgId}/suppliers?error=` +
+        encodeURIComponent(`Ya existe un proveedor llamado "${existing[0].name}".`)
+    );
+  }
+
   const { error } = await supabase.from("suppliers").insert({
     organization_id: orgId,
-    name: formData.get("name") as string,
+    name,
     email: (formData.get("email") as string) || null,
     phone: (formData.get("phone") as string) || null,
     tax_id: (formData.get("tax_id") as string) || null,

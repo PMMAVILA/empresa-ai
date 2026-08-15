@@ -8,9 +8,27 @@ import { friendlyDeleteError } from "@/lib/supabase/errors";
 export async function createCustomer(orgId: string, formData: FormData) {
   const supabase = await createClient();
 
+  const name = formData.get("name") as string;
+
+  // Mismo chequeo que ya usa lib/ai/tools/customers.ts para el
+  // agente — acá faltaba en el formulario humano.
+  const { data: existing } = await supabase
+    .from("customers")
+    .select("id, name")
+    .eq("organization_id", orgId)
+    .ilike("name", name)
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    redirect(
+      `/dashboard/org/${orgId}/customers?error=` +
+        encodeURIComponent(`Ya existe un cliente llamado "${existing[0].name}".`)
+    );
+  }
+
   const { error } = await supabase.from("customers").insert({
     organization_id: orgId,
-    name: formData.get("name") as string,
+    name,
     email: (formData.get("email") as string) || null,
     phone: (formData.get("phone") as string) || null,
     tax_id: (formData.get("tax_id") as string) || null,

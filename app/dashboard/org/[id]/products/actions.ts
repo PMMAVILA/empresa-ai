@@ -8,12 +8,29 @@ import { friendlyDeleteError } from "@/lib/supabase/errors";
 export async function createProduct(orgId: string, formData: FormData) {
   const supabase = await createClient();
 
+  const name = formData.get("name") as string;
   const price = formData.get("price") as string;
   const cost = formData.get("cost") as string;
 
+  // Mismo chequeo que ya usa lib/ai/tools/products.ts para el
+  // agente — acá faltaba en el formulario humano.
+  const { data: existing } = await supabase
+    .from("products")
+    .select("id, name")
+    .eq("organization_id", orgId)
+    .ilike("name", name)
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    redirect(
+      `/dashboard/org/${orgId}/products?error=` +
+        encodeURIComponent(`Ya existe un producto llamado "${existing[0].name}".`)
+    );
+  }
+
   const { error } = await supabase.from("products").insert({
     organization_id: orgId,
-    name: formData.get("name") as string,
+    name,
     sku: (formData.get("sku") as string) || null,
     price: price ? Number(price) : null,
     cost: cost ? Number(cost) : null,

@@ -9,15 +9,24 @@ import {
   confirmDocumentExtraction,
   discardDocumentExtraction,
   createSupplierFromDocument,
+  associateDocumentWithTransaction,
+  createTransactionFromDocument,
+  dismissPossibleDuplicate,
 } from "./actions";
 import { DeleteButton } from "@/components/DeleteButton";
+import {
+  findSupplierId,
+  findDuplicateCandidateTransactions,
+  findDuplicateCandidateBySameFile,
+  mergeDuplicateCandidates,
+} from "@/lib/documents/duplicate-matching";
 
 export default async function DocumentsPage({
   params,
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { error?: string };
+  searchParams: { error?: string; possible_duplicate?: string };
 }) {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
@@ -28,7 +37,7 @@ export default async function DocumentsPage({
   const { data: documents } = await supabase
     .from("documents")
     .select(
-      "id, file_path, document_type, notes, linked_entity_type, linked_entity_id, created_at, provider, provider_tax_id, document_number, issue_date, issue_time, due_date, currency, total, confidence_score"
+      "id, file_path, file_hash, document_type, notes, linked_entity_type, linked_entity_id, created_at, provider, provider_tax_id, document_number, issue_date, issue_time, due_date, currency, total, confidence_score"
     )
     .eq("organization_id", params.id)
     .order("created_at", { ascending: false });
@@ -51,6 +60,38 @@ export default async function DocumentsPage({
     })
   );
 
+  // Paso 15: al volver del redirect de confirmDocumentExtraction con
+  // ?possible_duplicate=, se recalculan los candidatos acá (solo
+  // lectura — el Server Component nunca escribe) para mostrar la
+  // tarjeta "Posible duplicado encontrado".
+  const dupDoc = searchParams.possible_duplicate
+    ? documentsWithUrls.find((d) => d.id === searchParams.possible_duplicate)
+    : undefined;
+  let dupCandidates: Awaited<ReturnType<typeof findDuplicateCandidateTransactions>> = [];
+  if (dupDoc) {
+    let byNameCandidates: typeof dupCandidates = [];
+    if (dupDoc.provider && dupDoc.total != null) {
+      const supplierId = await findSupplierId(supabase, params.id, {
+        provider: dupDoc.provider,
+        provider_tax_id: dupDoc.provider_tax_id,
+      });
+      if (supplierId) {
+        byNameCandidates = await findDuplicateCandidateTransactions(supabase, {
+          organizationId: params.id,
+          supplierId,
+          total: dupDoc.total,
+          transactionDate: dupDoc.issue_date,
+        });
+      }
+    }
+    const byFileCandidates = await findDuplicateCandidateBySameFile(supabase, {
+      organizationId: params.id,
+      fileHash: dupDoc.file_hash,
+      excludeDocumentId: dupDoc.id,
+    });
+    dupCandidates = mergeDuplicateCandidates(byNameCandidates, byFileCandidates);
+  }
+
   return (
     <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
       <div className="w-full max-w-md flex flex-col gap-1 text-center">
@@ -64,6 +105,44 @@ export default async function DocumentsPage({
         <p className="text-sm text-red-600 max-w-md text-center">
           {searchParams.error}
         </p>
+      )}
+
+      {dupDoc && dupCandidates.length > 0 && (
+        <div className="w-full max-w-md border border-amber-400 bg-amber-50 rounded p-3 flex flex-col gap-2 text-sm">
+          <p className="font-medium">Posible duplicado encontrado</p>
+          <p className="text-gray-600">
+            {dupDoc.document_number && <>Factura: {dupDoc.document_number}<br /></>}
+            Proveedor: {dupDoc.provider}
+            <br />
+            Monto: {dupDoc.currency ?? ""} {dupDoc.total}
+          </p>
+          {dupCandidates.map((c) => (
+            <div key={c.id} className="border-t pt-2 flex flex-col gap-1">
+              <p className="text-gray-600">
+                Ya existe un movimiento similar: {c.transaction_date} ·{" "}
+                {c.total}
+                {c.description && ` · ${c.description}`}
+              </p>
+              <form action={associateDocumentWithTransaction.bind(null, params.id, dupDoc.id, c.id)}>
+                <button type="submit" className="bg-black text-white rounded px-2 py-1 text-xs">
+                  Asociar documento
+                </button>
+              </form>
+            </div>
+          ))}
+          <div className="flex gap-2 border-t pt-2">
+            <form action={createTransactionFromDocument.bind(null, params.id, dupDoc.id)}>
+              <button type="submit" className="border rounded px-2 py-1 text-xs">
+                Crear nuevo movimiento
+              </button>
+            </form>
+            <form action={dismissPossibleDuplicate.bind(null, params.id)}>
+              <button type="submit" className="border rounded px-2 py-1 text-xs">
+                Revisar
+              </button>
+            </form>
+          </div>
+        </div>
       )}
 
       <div className="w-full max-w-md flex flex-col gap-3">
