@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 17 completo (Dashboard)
+## Estado actual: Paso 18 avanzado (Widgets)
 
 Completado:
 
@@ -484,6 +484,22 @@ Completado:
       existen todavía o de pasos posteriores (Paso 19 reportes, Paso
       20 alertas).
 
+- [x] Widgets — inventario y cuentas por cobrar/pagar (Paso 18,
+      parcial): 3 tarjetas KPI más en el dashboard, mismo componente
+      `DashboardKpiCard`. Inventario suma unidades y valor a costo
+      (`inventory.quantity × products.cost`) — sin umbral de "stock
+      bajo" porque ese campo no existe en `products` todavía, no se
+      inventó un número. Cuentas por cobrar/pagar: saldo pendiente por
+      transacción (`total − suma de payments.amount`), separado por
+      `type` (income = por cobrar, expense = por pagar); una
+      transacción sobre-pagada (saldo negativo, caso real encontrado
+      en los datos de prueba) se excluye correctamente de ambos
+      conteos en vez de restar donde no corresponde. Verificado contra
+      SQL directo antes de dar por bueno. El resto de los widgets de
+      la sección 11 (alertas, proyecciones, campañas, proyectos,
+      tareas, reportes) sigue pendiente — dependen de entidades que no
+      existen todavía o de pasos posteriores.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -543,7 +559,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 15 | Deduplicación | ✅ Avanzado (`Paso 15`: registro automático + detección proveedor/monto/fecha/hash de archivo, pantalla "Posible duplicado encontrado" con las 3 acciones del spec) |
 | 16 | Búsqueda semántica | ✅ Avanzado (`Paso 16`: embeddings de Gemini, tool del agente + caja de búsqueda en /documents, verificado con caso semántico real) |
 | 17 | Dashboard | ✅ Avanzado (`Paso 17`: KPI cards + gráfico de tendencia, construido con skills de diseño/animación) |
-| 18 | Widgets | ⬜ Pendiente |
+| 18 | Widgets | 🟡 Parcial (`Paso 18`: inventario + cuentas por cobrar/pagar; faltan alertas/proyecciones/campañas/proyectos/tareas/reportes — dependen de entidades que no existen todavía) |
 | 19 | Reportes | ⬜ Pendiente |
 | 20 | Alertas | ⬜ Pendiente |
 | 21 | Tareas y habilidades | ⬜ Pendiente |
@@ -574,7 +590,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 ### Conteo total (39 puntos)
 
 - **Avanzados: 26** (Pasos 1–17 de la spec + las 9 Sub-pasadas)
-- **Pendientes: 13** (Pasos 18–30 de la spec)
+- **Parcial: 1** (Paso 18, widgets — inventario y cuentas por cobrar/pagar hechos, el resto pendiente)
+- **Pendientes: 12** (Pasos 19–30 de la spec)
 
 ## Instalar y correr
 

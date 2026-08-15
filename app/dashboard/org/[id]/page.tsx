@@ -47,7 +47,7 @@ export default async function OrgMembersPage({
   // solo para esto.
   const { data: allTx } = await supabase
     .from("transactions")
-    .select("type, total, transaction_date")
+    .select("id, type, total, transaction_date")
     .eq("organization_id", params.id);
 
   const now = new Date();
@@ -89,6 +89,58 @@ export default async function OrgMembersPage({
   const fmt = (n: number) =>
     new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }).format(n);
 
+  // Paso 18 (Widgets): cuentas por cobrar/pagar — transacciones con
+  // saldo pendiente (total menos lo ya pagado en `payments`). Mismo
+  // criterio que arriba: se trae todo y se agrega acá, sin RPC nueva.
+  const { data: payments } = await supabase
+    .from("payments")
+    .select("transaction_id, amount")
+    .eq("organization_id", params.id);
+
+  const paidByTx = new Map<string, number>();
+  for (const p of payments ?? []) {
+    paidByTx.set(p.transaction_id, (paidByTx.get(p.transaction_id) ?? 0) + (Number(p.amount) || 0));
+  }
+
+  let cuentasPorCobrar = 0;
+  let cuentasPorPagar = 0;
+  let pendientesCobrar = 0;
+  let pendientesPagar = 0;
+  for (const tx of allTx ?? []) {
+    const total = Number(tx.total) || 0;
+    const paid = paidByTx.get(tx.id) ?? 0;
+    const unpaid = total - paid;
+    if (unpaid > 0.01) {
+      if (tx.type === "income") {
+        cuentasPorCobrar += unpaid;
+        pendientesCobrar += 1;
+      } else {
+        cuentasPorPagar += unpaid;
+        pendientesPagar += 1;
+      }
+    }
+  }
+
+  // Paso 18 (Widgets): inventario — unidades y valor a costo. Sin
+  // umbral de "stock bajo": no existe ese campo en `products` todavía
+  // (no hay que inventar un número arbitrario para eso).
+  const { data: inventoryRows } = await supabase
+    .from("inventory")
+    .select("quantity, products(cost)")
+    .eq("organization_id", params.id);
+
+  let inventoryUnits = 0;
+  let inventoryValue = 0;
+  const inventorySkus = inventoryRows?.length ?? 0;
+  for (const row of inventoryRows ?? []) {
+    const qty = Number(row.quantity) || 0;
+    const productsField = row.products as unknown;
+    const product = Array.isArray(productsField) ? productsField[0] : productsField;
+    const cost = Number((product as { cost: number | null } | null)?.cost) || 0;
+    inventoryUnits += qty;
+    inventoryValue += qty * cost;
+  }
+
   return (
     <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
       <div className="w-full max-w-md flex flex-col gap-1 text-center">
@@ -120,6 +172,28 @@ export default async function OrgMembersPage({
             <div className="border rounded-lg p-4">
               <h2 className="text-xs text-gray-500 mb-3">Ingresos vs. egresos — últimos 6 meses</h2>
               <TrendChart data={last6Months} />
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <DashboardKpiCard
+                label="Inventario"
+                value={fmt(inventoryValue)}
+                index={4}
+                hint={`${inventorySkus} producto${inventorySkus === 1 ? "" : "s"} · ${inventoryUnits} unidades`}
+              />
+              <DashboardKpiCard
+                label="Cuentas por cobrar"
+                value={fmt(cuentasPorCobrar)}
+                index={5}
+                hint={`${pendientesCobrar} movimiento${pendientesCobrar === 1 ? "" : "s"} pendiente${pendientesCobrar === 1 ? "" : "s"}`}
+              />
+              <DashboardKpiCard
+                label="Cuentas por pagar"
+                value={fmt(cuentasPorPagar)}
+                index={6}
+                tone={cuentasPorPagar > 0 ? "loss" : "default"}
+                hint={`${pendientesPagar} movimiento${pendientesPagar === 1 ? "" : "s"} pendiente${pendientesPagar === 1 ? "" : "s"}`}
+              />
             </div>
           </>
         ) : (
