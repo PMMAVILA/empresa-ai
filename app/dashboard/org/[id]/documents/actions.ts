@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { extractDocumentData, type ExtractedDocumentData } from "@/lib/ai/vision";
+import { generateDocumentEmbedding } from "@/lib/ai/embeddings";
 import {
   resolveOrCreateSupplierId,
   findDuplicateCandidateTransactions,
@@ -237,9 +238,20 @@ export async function confirmDocumentExtraction(
   // moneda se deja sin auto-registrar, mismo resultado que "Revisar".
   const { data: savedDoc } = await supabase
     .from("documents")
-    .select("provider, provider_tax_id, document_type, document_number, total, currency, issue_date, extracted_data, file_hash")
+    .select("provider, provider_tax_id, document_type, document_number, total, currency, issue_date, notes, extracted_data, file_hash")
     .eq("id", documentId)
     .single();
+
+  // Paso 16 (búsqueda semántica): best-effort — nunca bloquea la
+  // confirmación del documento. Corre para cualquier document_type
+  // (a diferencia del auto-registro de Paso 15, que es solo para
+  // compras): un contrato o "otro" también tiene que ser buscable.
+  if (savedDoc) {
+    const embedResult = await generateDocumentEmbedding(supabase, orgId, documentId);
+    if (!embedResult.success) {
+      console.error("[embeddings] no se pudo generar el embedding del documento:", embedResult.error);
+    }
+  }
 
   const isPurchaseDocument =
     savedDoc?.document_type === "invoice" || savedDoc?.document_type === "receipt";

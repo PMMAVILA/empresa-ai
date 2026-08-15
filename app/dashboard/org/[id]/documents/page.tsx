@@ -20,13 +20,14 @@ import {
   findDuplicateCandidateBySameFile,
   mergeDuplicateCandidates,
 } from "@/lib/documents/duplicate-matching";
+import { embedQuery, toVectorLiteral } from "@/lib/ai/embeddings";
 
 export default async function DocumentsPage({
   params,
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { error?: string; possible_duplicate?: string };
+  searchParams: { error?: string; possible_duplicate?: string; q?: string };
 }) {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
@@ -92,6 +93,32 @@ export default async function DocumentsPage({
     dupCandidates = mergeDuplicateCandidates(byNameCandidates, byFileCandidates);
   }
 
+  // Paso 16 (búsqueda semántica): solo lectura, best-effort — si el
+  // proveedor de embeddings falla (sin cupo, etc.) la página sigue
+  // funcionando normal, solo sin resultados destacados.
+  let searchResults: { id: string; similarity: number }[] | null = null;
+  let searchError: string | null = null;
+  if (searchParams.q) {
+    try {
+      const vector = await embedQuery(searchParams.q);
+      const { data: matches, error } = await supabase.rpc("match_documents", {
+        org_id: params.id,
+        query_embedding: toVectorLiteral(vector),
+        match_count: 5,
+      });
+      if (error) throw error;
+      searchResults = (matches ?? []).map((m: { document_id: string; similarity: number }) => ({
+        id: m.document_id,
+        similarity: m.similarity,
+      }));
+    } catch {
+      searchError = "Búsqueda semántica no disponible ahora — mostrando todos los documentos.";
+    }
+  }
+  const searchedDocs = searchResults
+    ?.map((r) => documentsWithUrls.find((d) => d.id === r.id))
+    .filter((d): d is (typeof documentsWithUrls)[number] => !!d);
+
   return (
     <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
       <div className="w-full max-w-md flex flex-col gap-1 text-center">
@@ -100,6 +127,50 @@ export default async function DocumentsPage({
         </Link>
         <h1 className="text-xl font-semibold">Documentos</h1>
       </div>
+
+      <form method="GET" className="w-full max-w-md flex gap-1">
+        <input
+          name="q"
+          defaultValue={searchParams.q ?? ""}
+          placeholder="Buscar por significado (ej. insumos agrícolas)..."
+          className="border rounded px-3 py-2 text-sm flex-1"
+        />
+        <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
+          Buscar
+        </button>
+      </form>
+
+      {searchError && (
+        <p className="text-xs text-gray-500 max-w-md text-center">{searchError}</p>
+      )}
+
+      {searchedDocs && searchedDocs.length > 0 && (
+        <div className="w-full max-w-md flex flex-col gap-2">
+          <p className="text-xs text-gray-500">Resultados de tu búsqueda:</p>
+          <ul className="flex flex-col gap-2">
+            {searchedDocs.map((d) => (
+              <li key={d.id} className="border border-black rounded px-3 py-2 text-sm">
+                <span className="font-medium">{d.document_type || "Documento"}</span>
+                <p className="text-gray-500 text-xs">
+                  {d.provider && <>{d.provider} · </>}
+                  {d.document_number && <>N° {d.document_number} · </>}
+                  {d.total != null && (
+                    <>
+                      {d.currency ?? ""} {d.total}
+                    </>
+                  )}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-gray-400 border-b pb-2">Todos los documentos:</p>
+        </div>
+      )}
+      {searchParams.q && (!searchedDocs || searchedDocs.length === 0) && !searchError && (
+        <p className="text-xs text-gray-500 max-w-md text-center">
+          Sin resultados para tu búsqueda — mostrando todos los documentos.
+        </p>
+      )}
 
       {searchParams.error && (
         <p className="text-sm text-red-600 max-w-md text-center">

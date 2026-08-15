@@ -220,6 +220,50 @@ export async function callVisionWithFailover(imageUrl: string, prompt: string): 
   throw lastError;
 }
 
+// Embeddings (Paso 16, búsqueda semántica) — implementa
+// AIProvider.embed() de lib/ai/provider.ts. A diferencia de chat/
+// visión, ACÁ NO HAY FAILOVER entre proveedores: vectores generados
+// por dos modelos distintos viven en espacios matemáticos distintos y
+// no son comparables entre sí — mezclarlos en la misma columna
+// rompería la búsqueda por similitud coseno de forma silenciosa (sin
+// ningún error visible), no es solo un problema de "la columna tiene
+// dimensión fija". Un solo proveedor, consistente para documentos,
+// fotos, y la query de búsqueda. Si Gemini se queda sin cupo, la
+// generación de embedding es best-effort del lado del caller (ver
+// lib/ai/embeddings.ts): se loguea, el documento/foto se guarda
+// igual, solo no aparece en búsquedas hasta reintentar.
+//
+// Probado empíricamente (curl real, no asumido): outputDimensionality:
+// 768 sí devuelve 768 floats (Matryoshka — no pierde calidad relevante
+// frente a la dimensión nativa 3072, e implica un vector/índice más
+// liviano). batchEmbedContents devuelve los embeddings en el mismo
+// orden que los requests, uno por texto.
+const EMBED_TIMEOUT_MS = 20_000;
+const EMBED_DIMENSIONS = 768;
+
+export async function callGeminiEmbed(texts: string[]): Promise<number[][]> {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents?key=${process.env.GEMINI_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requests: texts.map((text) => ({
+          model: "models/gemini-embedding-001",
+          content: { parts: [{ text }] },
+          outputDimensionality: EMBED_DIMENSIONS,
+        })),
+      }),
+      signal: AbortSignal.timeout(EMBED_TIMEOUT_MS),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Gemini embeddings respondió ${res.status}: ${await res.text()}`);
+  }
+  const data = await res.json();
+  return (data.embeddings ?? []).map((e: { values: number[] }) => e.values);
+}
+
 // --- Orquestador con tool-calling real, y failover entre proveedores ---
 //
 // Cada uno de estos tres tiene su propia cuota (API/cuenta propia,

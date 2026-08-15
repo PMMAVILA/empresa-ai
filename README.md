@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 15 completo (Detección de duplicidad)
+## Estado actual: Paso 16 completo (Búsqueda semántica)
 
 Completado:
 
@@ -423,6 +423,36 @@ Completado:
       proveedores duplicados reales que ese bug ya había generado en
       la base de datos de producción.
 
+- [x] Búsqueda semántica (Paso 16): un solo proveedor de embeddings
+      (Gemini `gemini-embedding-001`, 768 dimensiones vía
+      `outputDimensionality` — Matryoshka, sin perder calidad
+      relevante) — a diferencia del failover multi-proveedor de chat/
+      visión, acá no hay alternancia entre modelos: vectores de
+      espacios distintos no son comparables entre sí, mezclarlos
+      rompería la similitud coseno en silencio. Tablas nuevas
+      `document_embeddings`/`photo_embeddings` (pgvector, schema
+      `extensions`) + RPCs `match_documents`/`match_photos` (SQL
+      plano, sin `security definer`, RLS se aplica solo — mismo
+      criterio que `create_transaction`). Se genera un texto natural
+      por documento/foto (proveedor, monto, ítems, notas — no OCR
+      crudo) y su embedding al confirmar un documento o subir/editar
+      una foto — best-effort, nunca bloquea el guardado si Gemini
+      falla. Dos formas de buscar: tool nuevo del agente
+      (`find_documents`/`find_photos`, mismo patrón que `findSuppliers`)
+      y una caja de búsqueda en `/documents` (`<form method="GET">`,
+      sin JS de cliente — el Server Component lee `searchParams.q` y
+      destaca los resultados arriba de la lista completa, sin
+      reemplazarla). Verificado con un caso semántico real contra
+      datos de producción: la búsqueda "compra de alimentos y
+      productos de panadería" (sin ninguna palabra en común con el
+      documento) encontró primero la factura del supermercado
+      (similarity 0.65) por sobre facturas de un rubro distinto
+      (0.55-0.58) — confirma que es similitud por significado, no
+      coincidencia de texto. Aislamiento entre organizaciones
+      confirmado. Índice HNSW documentado pero no creado todavía (con
+      el volumen actual no aporta nada; se agrega después con `create
+      index concurrently` cuando haga falta).
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -480,7 +510,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 13 | Crear entrada conversacional | ✅ Avanzado (texto + voz, `Sub-pasada 3`+`4`; confirmación real antes de ejecutar, no el pipeline formal de Intent/Entity Detection de la sección 12, pero cumple el objetivo) |
 | 14 | OCR/visión | ✅ Avanzado (`Paso 14`+`Sub-pasada 9`, extracción con failover de 3 proveedores y confirmación del usuario) |
 | 15 | Deduplicación | ✅ Avanzado (`Paso 15`: registro automático + detección proveedor/monto/fecha/hash de archivo, pantalla "Posible duplicado encontrado" con las 3 acciones del spec) |
-| 16 | Búsqueda semántica | ⬜ Pendiente |
+| 16 | Búsqueda semántica | ✅ Avanzado (`Paso 16`: embeddings de Gemini, tool del agente + caja de búsqueda en /documents, verificado con caso semántico real) |
 | 17 | Dashboard | ⬜ Pendiente |
 | 18 | Widgets | ⬜ Pendiente |
 | 19 | Reportes | ⬜ Pendiente |
@@ -512,8 +542,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 
 ### Conteo total (39 puntos)
 
-- **Avanzados: 24** (Pasos 1–15 de la spec + las 9 Sub-pasadas)
-- **Pendientes: 15** (Pasos 16–30 de la spec)
+- **Avanzados: 25** (Pasos 1–16 de la spec + las 9 Sub-pasadas)
+- **Pendientes: 14** (Pasos 17–30 de la spec)
 
 ## Instalar y correr
 
