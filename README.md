@@ -521,14 +521,18 @@ propio plan aprobado):
   (decisión de lógica de negocio pendiente)
 - Edición de rol / expulsión de miembros / invitación a no-registrados
   / reseteo de contraseña / OAuth social (refinamientos posteriores)
-- Pantalla principal con el Núcleo animado de Crysis + widgets de
-  negocio con datos reales (ingresos/egresos del mes, clientes, stock
-  bajo, últimas transacciones) — su lugar original en el roadmap,
-  Paso 17-18, reemplazando `/dashboard/org/[id]`. Decidido con el
-  usuario mantenerlo ahí y no adelantarlo.
-- Todo lo demás: deduplicación completa, búsqueda semántica, dashboard,
-  widgets, reportes, alertas, tareas, memoria, Freemium, comunidad,
-  WhatsApp.
+- Bug latente encontrado de paso, no arreglado: el trigger de
+  auditoría de `organizations` rompe si algún día se agrega "borrar
+  organización" (no existe esa función hoy, así que no importa
+  todavía).
+- Todo lo demás: reportes, alertas, tareas, memoria, Freemium,
+  comunidad, WhatsApp, y el resto de los widgets de la sección 11
+  (alertas, proyecciones, campañas, proyectos, tareas, reportes —
+  dependen de entidades que no existen todavía).
+
+(Deduplicación, búsqueda semántica, dashboard y los primeros widgets
+—Pasos 15 a 18— ya se hicieron, ver el checklist más abajo — esta
+lista quedó desactualizada y se corrigió acá.)
 
 ## Checklist consolidado
 
