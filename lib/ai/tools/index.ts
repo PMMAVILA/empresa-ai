@@ -12,6 +12,7 @@ import { createReport } from "./reports";
 import { checkAlerts } from "./alerts";
 import { createTask, findTasks } from "./tasks";
 import { setPreference } from "./preferences";
+import { createCommunityPost, findCommunityPosts, replyToCommunityPost } from "./community";
 
 export * from "./types";
 
@@ -37,6 +38,9 @@ export const tools: AgentTool[] = [
   createTask,
   findTasks,
   setPreference,
+  createCommunityPost,
+  findCommunityPosts,
+  replyToCommunityPost,
 ];
 
 export function getTool(name: string): AgentTool | undefined {

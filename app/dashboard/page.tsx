@@ -95,6 +95,14 @@ export default async function DashboardPage() {
           <Icon name="bolt" size={15} />
           Cuentas conectadas (Gmail / Calendar)
         </Link>
+
+        <Link
+          href="/dashboard/community"
+          className="btn-hud w-full no-underline"
+        >
+          <Icon name="users" size={15} />
+          Comunidad empresarial
+        </Link>
       </main>
     </>
   );

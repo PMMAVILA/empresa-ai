@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 23 avanzado (Freemium básico)
+## Estado actual: Paso 24 avanzado (Comunidad empresarial)
 
 Completado:
 
@@ -673,6 +673,51 @@ Completado:
       tiene pendiente confirmar visualmente el bloqueo real del chat y
       el cambio de plan desde `/settings`.
 
+- [x] Comunidad empresarial (Paso 24, secciones 25-27 de la spec):
+      `/dashboard/community`, fuera de cualquier organización (mismo
+      patrón standalone que `/dashboard/integrations`). Preguntas,
+      recomendaciones y experiencias por categoría (lista fija chica:
+      comercio/restaurantes/servicios/construcción/tecnología/salud/
+      agro/otro — no una tabla de sectores administrable, no pedida) y
+      respuestas. La regla dura de la spec, repetida dos veces
+      ("nunca revelar datos privados de una empresa a otra sin
+      consentimiento"), se resuelve por **construcción**, no solo por
+      policy: `community_posts`/`community_replies` no tienen columna
+      `organization_id` ni ninguna referencia a tablas de negocio
+      (`suppliers`/`customers`/`transactions`) — un post es texto
+      libre que la persona escribe a mano, el consentimiento es
+      literal. Primera tabla del proyecto con lectura abierta a
+      "cualquier usuario autenticado" (no solo a una organización) —
+      documentado como tal a propósito. `author_name` es un snapshot
+      al momento de publicar (no un join en vivo a `profiles`, que
+      solo es visible entre compañeros de una misma organización
+      desde el Paso 4 — abrir esa policy no hacía falta): lo captura
+      `private.handle_community_insert()`, `security definer`, mismo
+      criterio que el resto de `private.*`. "Motor de conocimiento"
+      (sección 26): el orquestador del chat ahora busca en orden
+      datos propios de la organización → comunidad → y si no
+      encuentra nada, lo dice con honestidad en vez de prometer una
+      búsqueda en fuentes externas que no va a pasar (no hay ningún
+      proveedor de búsqueda web conectado en el proyecto — prometerlo
+      hubiera sido el mismo tipo de bug de confianza ya corregido
+      varias veces en este proyecto). Reputación: sin tabla de puntaje
+      ni sistema de votos inventado (la spec no detalla ninguna
+      fórmula) — queda para cuando haya uso real que la justifique.
+      Verificado en vivo: post y respuesta reales insertados
+      simulando al usuario real (`set local role authenticated` +
+      `request.jwt.claims`), `author_name`/`created_by` confirmados
+      correctos, `role anon` confirmado sin acceso (0 filas), sin
+      ninguna referencia a tablas de negocio en ningún archivo nuevo
+      (grep), servidor sirviendo `/dashboard/community` sin errores.
+      El post de prueba se borró después de verificar (dato sintético,
+      no real). Fuera de alcance, documentado: comunidades como
+      entidad propia con membresía (hoy es una sola comunidad global
+      filtrable por categoría), búsqueda semántica de posts (mismo
+      patrón de `lib/ai/embeddings.ts`, se puede sumar después),
+      búsqueda real en fuentes externas (necesita un proveedor de
+      búsqueda web no conectado), moderación/reportar contenido (no
+      mencionado en la spec).
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -742,7 +787,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 21 | Tareas y habilidades | 🟡 Parcial (`Paso 21`: tareas manual/IA/evento + `pg_cron` real para alertas; skills declarativas y tareas programadas con LLM pendientes hasta tener URL pública) |
 | 22 | Memoria | 🟡 Parcial (`Paso 22`: empresarial ya existía, preferencias + conversacional nuevas y en uso real; habilidades pendiente) |
 | 23 | Freemium | 🟡 Parcial (`Paso 23`: plan/uso medidos y bloqueados con límites provisionales en los 3 puntos reales de consumo IA/OCR/storage + cupo de miembros; toggle manual de plan sin pasarela de pago; falta probar el flujo completo logueado en el navegador) |
-| 24 | Comunidad | ⬜ Pendiente |
+| 24 | Comunidad | 🟡 Parcial (`Paso 24`: preguntas/recomendaciones/experiencias por categoría, separación total de datos privados por construcción, motor de conocimiento en el chat; faltan comunidades con membresía propia, búsqueda semántica y búsqueda externa real) |
 | 25 | WhatsApp | ⬜ Pendiente |
 | 26 | Pruebas automatizadas | ⬜ Pendiente |
 | 27 | Prueba piloto con negocios reales | ⬜ Pendiente |
@@ -768,8 +813,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 ### Conteo total (40 puntos)
 
 - **Avanzados: 28** (Pasos 1–17 y 19 de la spec + las 10 Sub-pasadas)
-- **Parcial: 5** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium — cada uno con su porción hecha, ver detalle en la tabla)
-- **Pendientes: 7** (Pasos 24–30 de la spec)
+- **Parcial: 6** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad — cada uno con su porción hecha, ver detalle en la tabla)
+- **Pendientes: 6** (Pasos 25–30 de la spec)
 
 ## Instalar y correr
 
