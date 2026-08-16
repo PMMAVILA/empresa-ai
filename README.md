@@ -608,6 +608,19 @@ Completado:
       (`user_integrations`), pero queda como verificación pendiente
       cuando haya un segundo usuario real.
 
+- [x] Deuda técnica resuelta: al explorar el código para el Paso 22 se
+      encontró que `profiles.email_signature` se usaba en el código
+      (`app/dashboard/integrations/`, `lib/ai/tools/email.ts`) sin
+      tener migración en el repo. Al revisar el historial real de
+      Supabase aparecieron **3** migraciones aplicadas en producción
+      el 2026-08-13 que nunca se habían registrado acá: la columna
+      `email_signature`, el bucket `signature-images` (con sus
+      policies de storage) y la tabla `pending_email_previews`.
+      Documentadas ahora en
+      `supabase/migrations/0020_retroactive_email_signature_and_previews.sql`
+      con el contenido real (guardas `if not exists`/`on conflict do
+      nothing`, no cambia nada del estado actual, solo lo registra).
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
