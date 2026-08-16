@@ -46,6 +46,22 @@ export default async function CommunityPage({
 
   const { data: posts } = await q;
 
+  // Miniatura: la primera imagen (position 0) de cada post, si tiene.
+  const postIds = (posts ?? []).map((p) => p.id);
+  const { data: thumbs } = postIds.length
+    ? await supabase
+        .from("community_post_images")
+        .select("post_id, image_path")
+        .in("post_id", postIds)
+        .eq("position", 0)
+    : { data: [] as { post_id: string; image_path: string }[] };
+  const thumbByPost = new Map(
+    (thumbs ?? []).map((t) => [
+      t.post_id,
+      supabase.storage.from("community-images").getPublicUrl(t.image_path).data.publicUrl,
+    ])
+  );
+
   return (
     <>
       <IconSprite />
@@ -91,6 +107,19 @@ export default async function CommunityPage({
                   placeholder="Contá el detalle — nunca compartas datos privados de tu organización acá."
                 />
               </Field>
+              <div className="flex flex-col gap-1.5">
+                <label className="label" htmlFor="f-images">
+                  Fotos (opcional, hasta 4)
+                </label>
+                <input
+                  id="f-images"
+                  name="images"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="text-sm"
+                />
+              </div>
               <button type="submit" className="btn-hud btn-hud-primary self-start">
                 <Icon name="send" size={15} />
                 Publicar
@@ -127,6 +156,14 @@ export default async function CommunityPage({
               <div className="rows">
                 {posts.map((p) => (
                   <Link key={p.id} href={`/dashboard/community/${p.id}`} className="row no-underline">
+                    {thumbByPost.get(p.id) && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={thumbByPost.get(p.id)}
+                        alt=""
+                        className="h-12 w-12 flex-none rounded-lg object-cover"
+                      />
+                    )}
                     <div className="row-main">
                       <div className="row-t">{p.title}</div>
                       <p className="row-s">

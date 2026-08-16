@@ -718,6 +718,22 @@ Completado:
       búsqueda web no conectado), moderación/reportar contenido (no
       mencionado en la spec).
 
+- [x] Imágenes en publicaciones de comunidad, tipo carrusel (a pedido
+      del usuario, seguimiento del Paso 24): tabla
+      `community_post_images` (varias por post, con `position` para el
+      orden), bucket público `community-images` — mismo patrón que
+      `signature-images` (Sub-pasada 5): el contenido de comunidad es
+      visible para cualquiera, así que la imagen tiene que mostrarse
+      sin signed URL. Carpeteo por `auth.uid()` de quien sube. Hasta 4
+      imágenes por post, 5 MB cada una — límite fijo simple en código,
+      **no** ligado a la cuota de Freemium de una organización (la
+      comunidad es intencionalmente independiente de cualquier
+      organización — no habría cuál organización cobrarle si el
+      usuario pertenece a varias). Carrusel simple con scroll-snap de
+      CSS, sin librería nueva. Verificado: imagen insertada
+      simulando al usuario real, RLS y trigger de `created_by`
+      confirmados correctos, dato de prueba borrado después.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,

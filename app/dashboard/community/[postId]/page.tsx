@@ -37,7 +37,7 @@ export default async function CommunityPostPage({
     redirect("/auth/login");
   }
 
-  const [{ data: post }, { data: replies }] = await Promise.all([
+  const [{ data: post }, { data: replies }, { data: images }] = await Promise.all([
     supabase
       .from("community_posts")
       .select("id, category, type, title, body, author_name, created_at")
@@ -48,11 +48,20 @@ export default async function CommunityPostPage({
       .select("id, body, author_name, created_at")
       .eq("post_id", params.postId)
       .order("created_at", { ascending: true }),
+    supabase
+      .from("community_post_images")
+      .select("id, image_path")
+      .eq("post_id", params.postId)
+      .order("position", { ascending: true }),
   ]);
 
   if (!post) {
     redirect("/dashboard/community");
   }
+
+  const imageUrls = (images ?? []).map(
+    (img) => supabase.storage.from("community-images").getPublicUrl(img.image_path).data.publicUrl
+  );
 
   return (
     <>
@@ -73,6 +82,23 @@ export default async function CommunityPostPage({
 
         <div className="flex flex-col gap-4">
           <Panel title="Publicación" icon="file">
+            {imageUrls.length > 0 && (
+              <div
+                className="relative z-10 mb-3 flex gap-2 overflow-x-auto pb-1"
+                style={{ scrollSnapType: "x mandatory" }}
+              >
+                {imageUrls.map((url, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={i}
+                    src={url}
+                    alt=""
+                    className="h-56 w-auto flex-none rounded-lg object-cover"
+                    style={{ scrollSnapAlign: "start" }}
+                  />
+                ))}
+              </div>
+            )}
             <p className="relative z-10 whitespace-pre-wrap text-sm">{post.body}</p>
           </Panel>
 
