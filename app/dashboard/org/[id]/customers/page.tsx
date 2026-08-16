@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import Field from "@/components/Field";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import { createCustomer } from "./actions";
 
 export default async function CustomersPage({
@@ -10,11 +12,7 @@ export default async function CustomersPage({
   params: { id: string };
   searchParams: { error?: string };
 }) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+  const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: customers } = await supabase
     .from("customers")
@@ -23,52 +21,45 @@ export default async function CustomersPage({
     .order("created_at", { ascending: false });
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href={`/dashboard/org/${params.id}`} className="text-xs underline text-gray-500">
-          ← Organización
-        </Link>
-        <h1 className="text-xl font-semibold">Clientes</h1>
-      </div>
+    <OrgShell orgId={params.id} orgName={org.name} section="customers" email={user.email}>
+      <PageHead title="CLIENTES" description="A quién le vendés." />
+      <ErrorBanner message={searchParams.error} />
 
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">
-          {searchParams.error}
-        </p>
-      )}
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <ul className="flex flex-col gap-2">
-          {customers?.map((c) => (
-            <li key={c.id} className="border rounded px-3 py-2 text-sm">
-              <Link href={`/dashboard/org/${params.id}/customers/${c.id}`} className="font-medium underline">
-                {c.name}
-              </Link>
-              <p className="text-gray-500">
-                {[c.email, c.phone, c.tax_id].filter(Boolean).join(" · ")}
-              </p>
-              {c.address && <p className="text-gray-500">{c.address}</p>}
-            </li>
-          ))}
-          {customers?.length === 0 && (
-            <p className="text-sm text-gray-500">Todavía no hay clientes.</p>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title={`${customers?.length ?? 0} clientes`} icon="users">
+          {customers && customers.length > 0 ? (
+            <div className="rows">
+              {customers.map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/dashboard/org/${params.id}/customers/${c.id}`}
+                  className="row no-underline"
+                >
+                  <div className="row-main">
+                    <div className="row-t">{c.name}</div>
+                    <div className="row-s">
+                      {[c.email, c.phone, c.tax_id, c.address].filter(Boolean).join(" · ") || "Sin datos de contacto"}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <Empty>Todavía no hay clientes. Cargá el primero con el formulario de al lado.</Empty>
           )}
-        </ul>
+        </Panel>
 
-        <form
-          action={createCustomer.bind(null, params.id)}
-          className="flex flex-col gap-2 border-t pt-3 mt-2"
-        >
-          <input name="name" placeholder="Nombre" required className="border rounded px-3 py-2 text-sm" />
-          <input name="email" type="email" placeholder="Email" className="border rounded px-3 py-2 text-sm" />
-          <input name="phone" placeholder="Teléfono" className="border rounded px-3 py-2 text-sm" />
-          <input name="tax_id" placeholder="RUC/DNI" className="border rounded px-3 py-2 text-sm" />
-          <input name="address" placeholder="Dirección" className="border rounded px-3 py-2 text-sm" />
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-            Agregar cliente
-          </button>
-        </form>
+        <Panel title="Nuevo cliente" icon="users">
+          <form action={createCustomer.bind(null, params.id)} className="relative z-10 flex flex-col gap-3">
+            <Field label="Nombre" name="name" required placeholder="Constructora Belgrano" />
+            <Field label="Email" name="email" type="email" placeholder="contacto@empresa.com" />
+            <Field label="Teléfono" name="phone" type="tel" placeholder="+54 11 5555-5555" />
+            <Field label="RUC / DNI" name="tax_id" placeholder="20-12345678-9" />
+            <Field label="Dirección" name="address" placeholder="Av. Belgrano 1234" />
+            <button type="submit" className="btn-hud btn-hud-primary mt-1">Agregar cliente</button>
+          </form>
+        </Panel>
       </div>
-    </main>
+    </OrgShell>
   );
 }

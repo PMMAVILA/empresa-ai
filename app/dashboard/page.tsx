@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import Ambient from "@/components/Ambient";
+import { Icon, IconSprite } from "@/components/Icon";
 import { signOut, createOrganization } from "./actions";
 
 export default async function DashboardPage() {
@@ -18,54 +20,82 @@ export default async function DashboardPage() {
     .eq("user_id", user.sub);
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col items-center gap-2 text-center">
-        <h1 className="text-xl font-semibold">Dashboard</h1>
-        <p className="text-sm text-gray-500">Sesión activa: {user.email}</p>
-        <Link href="/dashboard/integrations" className="text-xs underline">
-          Cuentas conectadas (Gmail/Calendar)
-        </Link>
-        <form action={signOut}>
-          <button type="submit" className="border rounded px-3 py-2 text-sm">
-            Cerrar sesión
-          </button>
-        </form>
-      </div>
+    <>
+      <IconSprite />
+      <Ambient />
 
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-gray-500">
-          Mis organizaciones
-        </h2>
-        {memberships && memberships.length > 0 ? (
-          <ul className="flex flex-col gap-2">
-            {memberships.map((m: any) => (
-              <li
-                key={m.organizations.id}
-                className="border rounded px-3 py-2 flex justify-between items-center text-sm"
-              >
-                <Link href={`/dashboard/org/${m.organizations.id}`} className="underline">
-                  {m.organizations.name}
+      <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 px-5 py-10">
+        <header className="flex flex-wrap items-end gap-4">
+          <div className="flex-1">
+            <h1 className="stage-title">EMPRESA AI</h1>
+            <p className="mt-1.5 text-sm" style={{ color: "var(--ink-2)" }}>
+              {user.email}
+            </p>
+          </div>
+          <form action={signOut}>
+            <button type="submit" className="btn-hud">
+              Cerrar sesión
+            </button>
+          </form>
+        </header>
+
+        <section className="w">
+          <header className="w-head">
+            <span className="w-icon">
+              <Icon name="core" size={14} />
+            </span>
+            <span className="label flex-1">Mis organizaciones</span>
+          </header>
+
+          {memberships && memberships.length > 0 ? (
+            <div className="rows">
+              {memberships.map((m: any) => (
+                <Link
+                  key={m.organizations.id}
+                  href={`/dashboard/org/${m.organizations.id}`}
+                  className="row no-underline"
+                >
+                  <span className="org-dot" />
+                  <div className="row-main">
+                    <div className="row-t">{m.organizations.name}</div>
+                  </div>
+                  <span className="row-v cool">{m.role}</span>
                 </Link>
-                <span className="text-gray-500">{m.role}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-gray-500">Todavía no tenés ninguna.</p>
-        )}
+              ))}
+            </div>
+          ) : (
+            <p className="relative z-10 py-3 text-sm" style={{ color: "var(--ink-3)" }}>
+              Todavía no tenés ninguna. Creá la primera acá abajo.
+            </p>
+          )}
 
-        <form action={createOrganization} className="flex gap-2">
-          <input
-            name="name"
-            placeholder="Nombre de la organización"
-            required
-            className="border rounded px-3 py-2 flex-1 text-sm"
-          />
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-            Crear
-          </button>
-        </form>
-      </div>
-    </main>
+          <form action={createOrganization} className="mt-4 flex flex-col gap-2 border-t pt-4">
+            <label className="label" htmlFor="org-name">
+              Nueva organización
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="org-name"
+                name="name"
+                placeholder="Nombre de la organización"
+                required
+                className="min-h-[44px] flex-1 text-sm"
+              />
+              <button type="submit" className="btn-hud btn-hud-primary">
+                Crear
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <Link
+          href="/dashboard/integrations"
+          className="btn-hud w-full no-underline"
+        >
+          <Icon name="bolt" size={15} />
+          Cuentas conectadas (Gmail / Calendar)
+        </Link>
+      </main>
+    </>
   );
 }

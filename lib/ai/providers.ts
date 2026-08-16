@@ -7,6 +7,22 @@ import { toGroqTools, toGeminiTools, type OpenAITool } from "./tool-schema";
 
 type ToolChoice = "required" | "auto" | "none";
 
+/**
+ * No hay ninguna clave de proveedor cargada.
+ *
+ * Se distingue del resto de los fallos a propósito: "todos los
+ * proveedores fallaron" es transitorio y tiene sentido reintentar,
+ * pero esto no se arregla solo — falta configuración. Tratarlos igual
+ * dejaba al usuario reintentando para siempre contra un mensaje que
+ * decía "probá en unos minutos".
+ */
+export class SinProveedoresConfigurados extends Error {
+  constructor() {
+    super("No hay ninguna clave de proveedor de IA configurada.");
+    this.name = "SinProveedoresConfigurados";
+  }
+}
+
 // Ninguno de los fetch() de acá tenía timeout — si un proveedor se
 // queda colgado (sin responder, no un error, directamente sin
 // contestar) toda la cadena de failover se congela esperándolo para
@@ -416,14 +432,27 @@ export async function callOrchestrator(
   // Nemotron viene tardando el timeout completo (20s) en cada
   // intento — con Nemotron en tercer lugar en vez de segundo, ese
   // costo se paga solo como último recurso en vez de en cada pedido.
-  const chain: [string, typeof callGroqOrchestrator][] = [
-    ["Groq", callGroqOrchestrator],
-    ["Gemini", callGeminiOrchestrator],
-    ["Mistral", callMistralOrchestrator],
-    ["Nemotron", callNemotronOrchestrator],
+  // Cada entrada declara cómo saber si está configurada. Sin esto, un
+  // proveedor sin clave igual salía a la red con "Bearer undefined":
+  // cuatro llamadas externas garantizadas a fallar en cada pedido.
+  const chain: [string, typeof callGroqOrchestrator, boolean][] = [
+    ["Groq", callGroqOrchestrator, !!process.env.GROQ_API_KEY],
+    ["Gemini", callGeminiOrchestrator, !!process.env.GEMINI_API_KEY],
+    ["Mistral", callMistralOrchestrator, !!process.env.MISTRAL_API_KEY],
+    [
+      "Nemotron",
+      callNemotronOrchestrator,
+      !!(process.env.NVIDIA_API_KEY && process.env.NEMOTRON_MODEL),
+    ],
   ];
+
+  const disponibles = chain.filter(([, , configurado]) => configurado);
+  if (disponibles.length === 0) {
+    throw new SinProveedoresConfigurados();
+  }
+
   let lastError: unknown;
-  for (const [name, fn] of chain) {
+  for (const [name, fn] of disponibles) {
     try {
       const result = await fn(system, messages, tools, toolChoice);
       console.log(`[chat] orquestador respondió: ${name}`);

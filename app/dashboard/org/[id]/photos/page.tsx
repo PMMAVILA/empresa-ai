@@ -1,8 +1,9 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { uploadPhoto, updatePhoto, deletePhoto } from "./actions";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import Field from "@/components/Field";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import { DeleteButton } from "@/components/DeleteButton";
+import { uploadPhoto, updatePhoto, deletePhoto } from "./actions";
 
 export default async function PhotosPage({
   params,
@@ -11,11 +12,7 @@ export default async function PhotosPage({
   params: { id: string };
   searchParams: { error?: string };
 }) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+  const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: photos } = await supabase
     .from("photos")
@@ -32,67 +29,70 @@ export default async function PhotosPage({
     })
   );
 
+  const visibles = photosWithUrls.filter((p) => p.signedUrl);
+
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href={`/dashboard/org/${params.id}`} className="text-xs underline text-gray-500">
-          ← Organización
-        </Link>
-        <h1 className="text-xl font-semibold">Fotos</h1>
-      </div>
+    <OrgShell orgId={params.id} orgName={org.name} section="photos" email={user.email}>
+      <PageHead title="FOTOS" description="Obras, productos, comprobantes." />
+      <ErrorBanner message={searchParams.error} />
 
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">
-          {searchParams.error}
-        </p>
-      )}
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <div className="grid grid-cols-2 gap-2">
-          {photosWithUrls.map((p) =>
-            p.signedUrl ? (
-              <div key={p.id} className="flex flex-col gap-1">
-                <a href={p.signedUrl} target="_blank">
-                  <img
-                    src={p.signedUrl}
-                    alt={p.description ?? ""}
-                    className="w-full h-32 object-cover rounded border"
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
+        <Panel title={`${visibles.length} fotos`} icon="image">
+          {visibles.length > 0 ? (
+            <div className="relative z-10 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visibles.map((p) => (
+                <figure key={p.id} className="flex flex-col gap-2 rounded-lg border p-2">
+                  <a href={p.signedUrl!} target="_blank" rel="noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={p.signedUrl!}
+                      alt={p.description || "Foto sin descripción"}
+                      loading="lazy"
+                      className="h-36 w-full rounded-md border object-cover"
+                    />
+                  </a>
+                  <form
+                    action={updatePhoto.bind(null, params.id, p.id)}
+                    className="flex items-center gap-2"
+                  >
+                    <label className="sr-only" htmlFor={`d-${p.id}`}>Descripción de la foto</label>
+                    <input
+                      id={`d-${p.id}`}
+                      name="description"
+                      placeholder="Descripción"
+                      defaultValue={p.description ?? ""}
+                      className="min-h-[40px] min-w-0 flex-1 text-xs"
+                    />
+                    <button type="submit" className="icon-btn" style={{ width: 36, height: 36, borderRadius: 9 }} aria-label="Guardar descripción">
+                      ✓
+                    </button>
+                  </form>
+                  <DeleteButton
+                    action={deletePhoto.bind(null, params.id, p.id)}
+                    confirmText="¿Eliminar esta foto? Esta acción no se puede deshacer."
+                    compact
                   />
-                </a>
-                <form action={updatePhoto.bind(null, params.id, p.id)} className="flex gap-1">
-                  <input
-                    name="description"
-                    placeholder="Descripción"
-                    defaultValue={p.description ?? ""}
-                    className="border rounded px-2 py-1 text-xs flex-1"
-                  />
-                  <button type="submit" className="border rounded px-2 py-1 text-xs">
-                    Guardar
-                  </button>
-                </form>
-                <DeleteButton
-                  action={deletePhoto.bind(null, params.id, p.id)}
-                  confirmText="¿Eliminar esta foto? Esta acción no se puede deshacer."
-                />
-              </div>
-            ) : null
+                </figure>
+              ))}
+            </div>
+          ) : (
+            <Empty>Todavía no hay fotos. Subí la primera con el formulario de al lado.</Empty>
           )}
-        </div>
-        {photosWithUrls.length === 0 && (
-          <p className="text-sm text-gray-500">Todavía no hay fotos.</p>
-        )}
+        </Panel>
 
-        <form
-          action={uploadPhoto.bind(null, params.id)}
-          className="flex flex-col gap-2 border-t pt-3 mt-2"
-        >
-          <input name="file" type="file" accept="image/*" required className="text-sm" />
-          <input name="description" placeholder="Descripción" className="border rounded px-3 py-2 text-sm" />
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-            Subir foto
-          </button>
-        </form>
+        <Panel title="Subir foto" icon="image">
+          <form action={uploadPhoto.bind(null, params.id)} className="relative z-10 flex flex-col gap-3">
+            <Field label="Imagen" name="file" type="file" required />
+            <Field
+              label="Descripción"
+              name="description"
+              placeholder="Obra Belgrano, avance de agosto"
+              hint="Ayuda a encontrarla después y describe la imagen para lectores de pantalla."
+            />
+            <button type="submit" className="btn-hud btn-hud-primary mt-1">Subir foto</button>
+          </form>
+        </Panel>
       </div>
-    </main>
+    </OrgShell>
   );
 }
