@@ -6,6 +6,12 @@
 // vez — crea lo nuevo, escala (y reactiva si estaba descartada) lo que
 // subió de prioridad, refresca el mensaje de lo que sigue igual sin
 // tocar el descarte, y borra lo que ya se resolvió (se pagó).
+//
+// Paso 21: una alerta NUEVA de prioridad "critical" también crea una
+// tarea vinculada (source: "alert") — el caso concreto de "tarea
+// disparada por evento" de la spec, sin necesitar cron ni IA. Solo en
+// la creación (no en cada refresh) para no duplicar tareas por la
+// misma deuda.
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const OVERDUE_THRESHOLDS: { minDays: number; priority: string }[] = [
@@ -46,7 +52,7 @@ export async function generateFinancialAlerts(
 
   const today = new Date();
   const fmt = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" });
-  const overdue: { txId: string; priority: string; message: string }[] = [];
+  const overdue: { txId: string; priority: string; message: string; supplierName: string }[] = [];
 
   for (const tx of txs ?? []) {
     const total = Number(tx.total) || 0;
@@ -67,6 +73,7 @@ export async function generateFinancialAlerts(
       txId: tx.id,
       priority,
       message: `Tenés una deuda de ${fmt.format(unpaid)} con ${supplierName} desde hace ${days} días.`,
+      supplierName,
     });
   }
 
@@ -94,15 +101,30 @@ export async function generateFinancialAlerts(
   for (const o of overdue) {
     const existing = existingByTx.get(o.txId);
     if (!existing) {
-      await supabase.from("alerts").insert({
-        organization_id: organizationId,
-        type: "financiera",
-        priority: o.priority,
-        message: o.message,
-        related_entity_type: "transaction",
-        related_entity_id: o.txId,
-      });
+      const { data: inserted } = await supabase
+        .from("alerts")
+        .insert({
+          organization_id: organizationId,
+          type: "financiera",
+          priority: o.priority,
+          message: o.message,
+          related_entity_type: "transaction",
+          related_entity_id: o.txId,
+        })
+        .select("id")
+        .single();
       created += 1;
+
+      if (inserted && o.priority === "critical") {
+        await supabase.from("tasks").insert({
+          organization_id: organizationId,
+          title: `Pagar deuda vencida con ${o.supplierName}`,
+          description: o.message,
+          priority: "high",
+          source: "alert",
+          related_alert_id: inserted.id,
+        });
+      }
     } else if (existing.priority !== o.priority) {
       // Escaló (o des-escaló) de prioridad — se reactiva aunque el
       // usuario la haya descartado antes: la severidad cambió, amerita

@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 20 avanzado (Alertas inteligentes)
+## Estado actual: Paso 21 avanzado (Tareas + pg_cron real)
 
 Completado:
 
@@ -547,6 +547,30 @@ Completado:
       prioridad, y se confirmó en `audit_logs` el registro automático
       de cada cambio.
 
+- [x] Tareas + `pg_cron` real (Paso 21, parcial): `/dashboard/org/[id]/tasks`
+      + tool del agente `create_task`/`find_tasks`. La app corre solo
+      en `localhost` (sin deploy) — `pg_cron` no puede llamar a
+      Next.js, así que solo se automatizó lo que es SQL puro sin IA:
+      `private.generate_financial_alerts()` (espejo exacto en PL/pgSQL
+      de `lib/alerts/generate.ts`, mismos umbrales y mismo criterio de
+      no reabrir descartes) corre de verdad todos los días a las 8am
+      UTC vía un job de `pg_cron` (`select * from cron.job;` lo
+      confirma) — la primera automatización real de todo el proyecto,
+      sin depender de que el servidor esté prendido. Tabla `tasks`
+      nueva (manual/IA/alerta) con RLS y auditoría estándar. Caso
+      concreto de "tarea disparada por evento" sin cron ni IA: una
+      alerta financiera **nueva** de prioridad `critical` crea sola
+      una tarea vinculada ("Pagar deuda vencida con X"). El sistema de
+      `skills` declarativas (sección 9 de la spec) y las tareas
+      programadas/recurrentes que si necesitan un LLM (ej. reportes
+      automáticos semanales) quedan pendientes explícitos hasta que la
+      app tenga una URL pública — recién ahí `pg_net` puede llamar a
+      un webhook de Next.js. Verificado en vivo: la función SQL
+      reprodujo exactamente las mismas alertas que ya había generado
+      la versión TypeScript; se probó el ciclo completo de una tarea
+      manual (pendiente → en curso → hecha) y el disparo automático de
+      tarea por alerta crítica; auditoría automática confirmada.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -613,7 +637,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 18 | Widgets | 🟡 Parcial (`Paso 18`: inventario + cuentas por cobrar/pagar; faltan alertas/proyecciones/campañas/proyectos/tareas/reportes — dependen de entidades que no existen todavía) |
 | 19 | Reportes | ✅ Avanzado (`Paso 19`: narrativa con storytelling, períodos comparados, tool del agente `create_report`) |
 | 20 | Alertas | 🟡 Parcial (`Paso 20`: financieras — cuentas por pagar vencidas, priorizadas, descarte auditado; faltan inventario/ventas/clientes/documentos/tareas/proyectos/producción) |
-| 21 | Tareas y habilidades | ⬜ Pendiente |
+| 21 | Tareas y habilidades | 🟡 Parcial (`Paso 21`: tareas manual/IA/evento + `pg_cron` real para alertas; skills declarativas y tareas programadas con LLM pendientes hasta tener URL pública) |
 | 22 | Memoria | ⬜ Pendiente |
 | 23 | Freemium | ⬜ Pendiente |
 | 24 | Comunidad | ⬜ Pendiente |
@@ -641,8 +665,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 ### Conteo total (39 puntos)
 
 - **Avanzados: 27** (Pasos 1–17 y 19 de la spec + las 9 Sub-pasadas)
-- **Parcial: 2** (Paso 18 widgets — inventario y cuentas por cobrar/pagar hechos; Paso 20 alertas — financieras hechas, el resto pendiente en ambos)
-- **Pendientes: 10** (Pasos 21–30 de la spec)
+- **Parcial: 3** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas — cada uno con su porción hecha, ver detalle en la tabla)
+- **Pendientes: 9** (Pasos 22–30 de la spec)
 
 ## Instalar y correr
 

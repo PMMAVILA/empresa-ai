@@ -10,6 +10,7 @@ import { findDocuments } from "./documents";
 import { findPhotos } from "./photos";
 import { createReport } from "./reports";
 import { checkAlerts } from "./alerts";
+import { createTask, findTasks } from "./tasks";
 
 export * from "./types";
 
@@ -32,6 +33,8 @@ export const tools: AgentTool[] = [
   findPhotos,
   createReport,
   checkAlerts,
+  createTask,
+  findTasks,
 ];
 
 export function getTool(name: string): AgentTool | undefined {
