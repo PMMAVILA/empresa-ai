@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 18 avanzado (Widgets)
+## Estado actual: Paso 19 completo (Reportes con storytelling)
 
 Completado:
 
@@ -500,6 +500,27 @@ Completado:
       tareas, reportes) sigue pendiente — dependen de entidades que no
       existen todavía o de pasos posteriores.
 
+- [x] Reportes con storytelling (Paso 19): `/dashboard/org/[id]/reports`
+      + tool del agente `create_report` — genera un reporte narrativo
+      (no solo tablas, sección 23 de la spec) para un período (diario/
+      semanal/mensual/trimestral/anual/personalizado), comparado
+      contra el período anterior de igual duración. Persistido en
+      tabla nueva `reports` (RLS estándar) — no se recalcula en cada
+      visita, la narrativa sale de un LLM. Nueva `callTextWithFailover`
+      en `lib/ai/providers.ts` (Groq → Gemini → Nemotron): a diferencia
+      de los embeddings del Paso 16, texto libre SÍ admite failover
+      entre proveedores (no hay problema de "espacio vectorial").
+      Prompt con instrucción explícita de no inventar cifras — probado
+      en vivo con los datos reales de la organización de prueba (sin
+      ingresos, S/170 de egresos en el período): la narrativa marcó
+      correctamente la falta de ingresos como el problema central en
+      vez de inventar una tendencia positiva, y no fabricó ningún
+      porcentaje de variación contra un período anterior en cero.
+      Deliberadamente no incluye cuentas por cobrar/pagar ni inventario
+      en las métricas del reporte (son "foto de hoy", no algo que
+      tenga sentido reconstruir para una fecha pasada sin filtrar
+      pagos por fecha — ya están en el dashboard en tiempo real).
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -564,7 +585,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 16 | Búsqueda semántica | ✅ Avanzado (`Paso 16`: embeddings de Gemini, tool del agente + caja de búsqueda en /documents, verificado con caso semántico real) |
 | 17 | Dashboard | ✅ Avanzado (`Paso 17`: KPI cards + gráfico de tendencia, construido con skills de diseño/animación) |
 | 18 | Widgets | 🟡 Parcial (`Paso 18`: inventario + cuentas por cobrar/pagar; faltan alertas/proyecciones/campañas/proyectos/tareas/reportes — dependen de entidades que no existen todavía) |
-| 19 | Reportes | ⬜ Pendiente |
+| 19 | Reportes | ✅ Avanzado (`Paso 19`: narrativa con storytelling, períodos comparados, tool del agente `create_report`) |
 | 20 | Alertas | ⬜ Pendiente |
 | 21 | Tareas y habilidades | ⬜ Pendiente |
 | 22 | Memoria | ⬜ Pendiente |
@@ -593,9 +614,9 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 
 ### Conteo total (39 puntos)
 
-- **Avanzados: 26** (Pasos 1–17 de la spec + las 9 Sub-pasadas)
+- **Avanzados: 27** (Pasos 1–17 y 19 de la spec + las 9 Sub-pasadas)
 - **Parcial: 1** (Paso 18, widgets — inventario y cuentas por cobrar/pagar hechos, el resto pendiente)
-- **Pendientes: 12** (Pasos 19–30 de la spec)
+- **Pendientes: 11** (Pasos 20–30 de la spec)
 
 ## Instalar y correr
 

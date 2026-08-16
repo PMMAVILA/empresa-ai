@@ -102,6 +102,31 @@ export async function callGemini(system: string, messages: ChatMessage[]) {
   return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
 }
 
+// Texto libre con failover (Paso 19, reportes con storytelling) — a
+// diferencia de embeddings (Paso 16), acá SÍ tiene sentido alternar
+// entre proveedores: no hay problema de "espacio vectorial", cualquiera
+// de los tres redacta igual de bien. Mismo criterio de failover que
+// callVisionWithFailover: intenta cada uno en orden, solo lanza si
+// todos fallan.
+export async function callTextWithFailover(system: string, prompt: string): Promise<string> {
+  const messages: ChatMessage[] = [{ role: "user", content: prompt }];
+  const chain: [string, () => Promise<string>][] = [
+    ["Groq", () => callGroq(system, messages)],
+    ["Gemini", () => callGemini(system, messages)],
+    ["Nemotron", () => callNemotron(system, messages)],
+  ];
+  let lastError: unknown;
+  for (const [name, fn] of chain) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      console.error(`Texto: ${name} falló, probando el siguiente.`, err);
+    }
+  }
+  throw lastError;
+}
+
 // Gemini vision (Paso 14, OCR/visión) — implementa AIProvider.vision()
 // de lib/ai/provider.ts. Reutiliza GEMINI_API_KEY, sin cuenta ni
 // tarjeta nueva (mismo criterio de "gratis sin tarjeta" que descartó
