@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 21 avanzado (Tareas + pg_cron real)
+## Estado actual: Paso 22 avanzado (Sistema de memoria)
 
 Completado:
 
@@ -571,6 +571,43 @@ Completado:
       manual (pendiente → en curso → hecha) y el disparo automático de
       tarea por alerta crítica; auditoría automática confirmada.
 
+- [x] Sistema de memoria (Paso 22, parcial): sección 29 de la spec pide
+      4 tipos, con la regla "nunca mezclar memoria privada de un
+      usuario con otro". **Memoria empresarial** (ventas/gastos/
+      clientes/proveedores/inventario) ya estaba cubierta — son las
+      tablas de negocio de siempre, no hubo que construir nada.
+      **Memoria de preferencias** (`user_preferences`, nueva) y
+      **memoria conversacional** (`chat_messages`, nueva) sí son
+      nuevas — a diferencia de casi toda tabla del proyecto (scoped
+      solo a `organization_id`), estas dos van scoped a `(user_id,
+      organization_id)`: policy `auth.uid() = user_id and
+      is_org_member(organization_id)`, mismo criterio que
+      `user_integrations` (Sub-pasada 1) pero compuesto con
+      pertenencia a la organización. El chat (`app/api/org/[id]/chat/
+      route.ts`) era **enteramente efímero** — el historial vivía
+      solo en el estado del navegador y se perdía al recargar la
+      página; ahora el servidor persiste cada turno y carga el
+      historial real de la base en cada request (ya no depende de que
+      el cliente mande todo el historial de vuelta). Refactor de bajo
+      riesgo: la lógica del turno (con todas sus guardas contra bugs
+      reales ya encontrados) se movió a `handleChat()`, que devuelve
+      objetos planos en vez de `Response.json` en cada punto — un solo
+      lugar de persistencia al final, nada de las guardas se tocó.
+      Las preferencias guardadas (período preferido de reportes,
+      umbral de gasto que le interesa) se inyectan de verdad en el
+      `system` prompt del orquestador — no quedan guardadas sin uso.
+      Nuevo tool `set_preference` para guardarlas por chat.
+      **Memoria de habilidades** sigue pendiente — depende de la
+      entidad `skills` (Paso 9/21), que a su vez necesita la misma
+      infraestructura de automatización que falta (app sin URL
+      pública). **Limitación de la verificación**: solo existe un
+      usuario real en el proyecto todavía, así que el aislamiento
+      entre dos usuarios distintos de la misma organización no se pudo
+      probar con una segunda cuenta real — se confirmó estructuralmente
+      que la policy usa el mismo patrón ya probado en producción
+      (`user_integrations`), pero queda como verificación pendiente
+      cuando haya un segundo usuario real.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -638,7 +675,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 19 | Reportes | ✅ Avanzado (`Paso 19`: narrativa con storytelling, períodos comparados, tool del agente `create_report`) |
 | 20 | Alertas | 🟡 Parcial (`Paso 20`: financieras — cuentas por pagar vencidas, priorizadas, descarte auditado; faltan inventario/ventas/clientes/documentos/tareas/proyectos/producción) |
 | 21 | Tareas y habilidades | 🟡 Parcial (`Paso 21`: tareas manual/IA/evento + `pg_cron` real para alertas; skills declarativas y tareas programadas con LLM pendientes hasta tener URL pública) |
-| 22 | Memoria | ⬜ Pendiente |
+| 22 | Memoria | 🟡 Parcial (`Paso 22`: empresarial ya existía, preferencias + conversacional nuevas y en uso real; habilidades pendiente) |
 | 23 | Freemium | ⬜ Pendiente |
 | 24 | Comunidad | ⬜ Pendiente |
 | 25 | WhatsApp | ⬜ Pendiente |
@@ -665,8 +702,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 ### Conteo total (39 puntos)
 
 - **Avanzados: 27** (Pasos 1–17 y 19 de la spec + las 9 Sub-pasadas)
-- **Parcial: 3** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas — cada uno con su porción hecha, ver detalle en la tabla)
-- **Pendientes: 9** (Pasos 22–30 de la spec)
+- **Parcial: 4** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria — cada uno con su porción hecha, ver detalle en la tabla)
+- **Pendientes: 8** (Pasos 23–30 de la spec)
 
 ## Instalar y correr
 

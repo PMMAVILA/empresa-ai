@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { tools, getTool } from "@/lib/ai/tools";
 import { READ_ROLES } from "@/lib/ai/tools/helpers";
@@ -94,6 +95,7 @@ function sanitizeForConfirmation(value: unknown): unknown {
 }
 
 type TableData = { columns: string[]; rows: Record<string, unknown>[] };
+type ChatResult = { reply: string; table?: TableData | null };
 
 // El chat solo podía mostrar texto plano — cuando el usuario pedía
 // "dame el detalle en un cuadro" no había forma real de hacerlo, y el
@@ -138,40 +140,24 @@ function safeReply(text: string | undefined | null, fallback: string): string {
   return looksLikeRawToolCall ? fallback : trimmed;
 }
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub as string | undefined;
-
-  if (!userId) {
-    return Response.json({ error: "No autenticado" }, { status: 401 });
-  }
-
-  const { data: org } = await supabase
-    .from("organizations")
-    .select("name")
-    .eq("id", params.id)
-    .single();
-
-  if (!org) {
-    return Response.json(
-      { error: "Organización no encontrada o sin acceso" },
-      { status: 404 }
-    );
-  }
-
-  const { message, history = [] } = await req.json();
-  // El frontend guarda un campo extra "table" en sus mensajes (para
-  // mostrar la tabla en pantalla) — los proveedores de IA rechazan
-  // cualquier campo que no reconozcan en su esquema de mensajes, así
-  // que acá se manda solo role/content, pase lo que pase del lado del
-  // cliente.
-  const cleanHistory: ChatMessage[] = (history as { role: string; content: string }[]).map(
-    ({ role, content }) => ({ role: role as ChatMessage["role"], content })
-  );
+// Paso 22 (memoria): la lógica del turno queda igual que siempre —
+// solo cambia CÓMO devuelve el resultado (objeto plano en vez de
+// Response.json envuelto en cada punto), para que POST pueda
+// persistir el mensaje + la respuesta en chat_messages en un único
+// lugar, después de decidir la respuesta final, sin duplicar ninguna
+// de las guardas de abajo.
+async function handleChat(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  message: string,
+  cleanHistory: ChatMessage[],
+  orgName: string,
+  preferencesNote: string
+): Promise<ChatResult> {
   const messages: ChatMessage[] = [...cleanHistory, { role: "user", content: message }];
 
-  const ORCHESTRATOR_SYSTEM = `Sos el asistente de voz de "${org.name}", una plataforma
+  const ORCHESTRATOR_SYSTEM = `Sos el asistente de voz de "${orgName}", una plataforma
 empresarial.
 - Si el pedido es una acción de negocio (clientes, proveedores, productos, ingresos,
   egresos, inventario) o de correo/calendario, llamá la herramienta correspondiente.
@@ -204,7 +190,7 @@ empresarial.
 Cuando ya hayas terminado todos los pasos necesarios, confirmá en pasado y de forma
 breve, como si hablaras, sin llamar ninguna herramienta más.
 Nunca menciones IDs, códigos internos ni identificadores técnicos de la base de
-datos — el cliente no es técnico, hablale siempre en términos simples y cotidianos.`;
+datos — el cliente no es técnico, hablale siempre en términos simples y cotidianos.${preferencesNote}`;
 
   const orgTools = [...tools.map(toOpenAITool), ROUTE_TO_MODEL_TOOL, ASK_USER_TOOL];
 
@@ -265,16 +251,16 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
             "El orquestador no llamó ninguna herramienta ni tras reintentar.",
             decision
           );
-          return Response.json({
+          return {
             reply: "No pude procesar ese pedido, probá de nuevo.",
-          });
+          };
         }
         // En un paso posterior, "sin tool call" significa que el
         // modelo ya terminó la cadena y esto es su respuesta final.
-        return Response.json({
+        return {
           reply: safeReply(decision?.content, "Listo, hecho."),
           ...(lastTable ? { table: lastTable } : {}),
-        });
+        };
       }
 
       const args = JSON.parse(call.function.arguments || "{}");
@@ -284,9 +270,9 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
         // Nunca ejecuta nada real — es la salida segura para "necesito
         // un dato que falta" bajo tool_choice "required". Termina el
         // turno acá siempre, tal como preview_email.
-        return Response.json({
+        return {
           reply: safeReply(args.question, "¿Podés darme más detalles sobre ese pedido?"),
-        });
+        };
       }
 
       const signature = `${call.function.name}:${JSON.stringify(args)}`;
@@ -309,9 +295,9 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
           orgTools,
           "none"
         );
-        return Response.json({
+        return {
           reply: safeReply(followUp?.content, "No pude terminar de procesar ese pedido, probá reformularlo."),
-        });
+        };
       }
       calledSignatures.add(signature);
 
@@ -348,9 +334,9 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
             : target === "nemotron"
             ? await callNemotron(DOWNSTREAM_SYSTEM, convo)
             : await callGemini(DOWNSTREAM_SYSTEM, convo);
-        return Response.json({
+        return {
           reply: safeReply(reply, "No pude responder eso, probá reformularlo."),
-        });
+        };
       }
 
       const tool = getTool(call.function.name);
@@ -364,14 +350,14 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
         console.error(
           `El orquestador llamó una herramienta inexistente: ${call.function.name}`
         );
-        return Response.json({
+        return {
           reply: "No entendí bien ese pedido, ¿podés decirlo de otra forma?",
-        });
+        };
       }
 
       const result = await tool.execute(args, {
         supabase,
-        organizationId: params.id,
+        organizationId: orgId,
         userId,
       });
 
@@ -400,11 +386,11 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
         console.error(
           `${call.function.name} falló: ${result.error ?? "sin detalle"}`
         );
-        return Response.json({
+        return {
           reply: `No pude completar esa acción: ${
             result.error ?? "ocurrió un error inesperado"
           }`,
-        });
+        };
       }
 
       if (
@@ -422,10 +408,10 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
           .map((r) => r.name)
           .filter(Boolean)
           .join(", ");
-        return Response.json({
+        return {
           reply: `Encontré varios resultados: ${options}. ¿A cuál te referís?`,
           table: toTableData(sanitizedResult.data),
-        });
+        };
       }
 
       if (tool.requiredRoles !== READ_ROLES || WAIT_FOR_USER_TOOLS.has(call.function.name)) {
@@ -459,9 +445,9 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
           orgTools,
           "none"
         );
-        return Response.json({
+        return {
           reply: safeReply(followUp?.content, "Listo, hecho."),
-        });
+        };
       }
 
       // Fue una búsqueda/consulta de solo lectura, sin efecto real —
@@ -488,10 +474,10 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
     // Se llegó al límite de pasos sin una respuesta final en texto
     // plano — mejor no inventar una confirmación de que "todo salió
     // bien" cuando no estamos seguros de en qué quedó.
-    return Response.json({
+    return {
       reply:
         "Hice varios pasos con ese pedido pero no llegué a confirmarlo del todo — revisalo, por las dudas.",
-    });
+    };
   } catch (err) {
     // Si el orquestador (el único que decide QUÉ acción tomar) falla
     // — rate limit, timeout, lo que sea — antes se respondía con Groq
@@ -502,9 +488,98 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
     // el mismo bug de confianza por otra puerta — se corta acá con un
     // mensaje fijo y honesto, sin ningún LLM de por medio.
     console.error("Error en /api/org/[id]/chat, orquestador no disponible:", err);
-    return Response.json({
+    return {
       reply:
         "El asistente no está disponible en este momento, probá de nuevo en unos minutos.",
-    });
+    };
   }
+}
+
+export async function POST(req: Request, { params }: { params: { id: string } }) {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub as string | undefined;
+
+  if (!userId) {
+    return Response.json({ error: "No autenticado" }, { status: 401 });
+  }
+
+  const { data: org } = await supabase
+    .from("organizations")
+    .select("name")
+    .eq("id", params.id)
+    .single();
+
+  if (!org) {
+    return Response.json(
+      { error: "Organización no encontrada o sin acceso" },
+      { status: 404 }
+    );
+  }
+
+  const { message } = await req.json();
+
+  // Paso 22 (memoria conversacional): el historial ya no lo manda el
+  // cliente — se carga acá, de la base, que ahora es la fuente real
+  // (antes se perdía al recargar la página). Últimos 20 mensajes
+  // alcanzan de sobra para dar contexto sin inflar el prompt.
+  const { data: recentMessages } = await supabase
+    .from("chat_messages")
+    .select("role, content")
+    .eq("organization_id", params.id)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(20);
+
+  const cleanHistory: ChatMessage[] = (recentMessages ?? [])
+    .slice()
+    .reverse()
+    .map((m) => ({ role: m.role as ChatMessage["role"], content: m.content }));
+
+  // Paso 22 (memoria de preferencias): si el usuario ya guardó una
+  // preferencia, se le suma al system prompt para que influya de
+  // verdad en el comportamiento del agente, no quede guardada sin uso.
+  const { data: prefs } = await supabase
+    .from("user_preferences")
+    .select("default_report_period, alert_expense_threshold")
+    .eq("user_id", userId)
+    .eq("organization_id", params.id)
+    .maybeSingle();
+
+  let preferencesNote = "";
+  if (prefs?.default_report_period) {
+    preferencesNote += `\nPreferencia del usuario: cuando pida un reporte sin especificar el período, usá "${prefs.default_report_period}" como período por defecto.`;
+  }
+  if (prefs?.alert_expense_threshold) {
+    preferencesNote += `\nPreferencia del usuario: le interesan especialmente los gastos mayores a S/ ${prefs.alert_expense_threshold}.`;
+  }
+
+  const result = await handleChat(
+    supabase,
+    params.id,
+    userId,
+    message,
+    cleanHistory,
+    org.name,
+    preferencesNote
+  );
+
+  // Best-effort: si falla el guardado, no rompe la respuesta al
+  // usuario — mismo criterio que embeddings (Paso 16).
+  try {
+    await supabase.from("chat_messages").insert([
+      { organization_id: params.id, user_id: userId, role: "user", content: message },
+      {
+        organization_id: params.id,
+        user_id: userId,
+        role: "assistant",
+        content: result.reply,
+        table_data: result.table ?? null,
+      },
+    ]);
+  } catch (err) {
+    console.error("[chat] no se pudo guardar el historial (best-effort):", err);
+  }
+
+  return Response.json(result);
 }

@@ -233,6 +233,9 @@ export default async function OrgMembersPage({
         <Link href={`/dashboard/org/${params.id}/tasks`} className="underline">
           Tareas
         </Link>
+        <Link href={`/dashboard/org/${params.id}/preferences`} className="underline">
+          Preferencias
+        </Link>
         <Link href={`/dashboard/org/${params.id}/documents`} className="underline">
           Documentos
         </Link>

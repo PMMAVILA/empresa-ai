@@ -1,9 +1,10 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useVoice } from "@/lib/useVoice";
+import { createClient } from "@/lib/supabase/client";
 
 type TableData = { columns: string[]; rows: Record<string, unknown>[] };
 type Message = { role: "user" | "assistant"; content: string; table?: TableData | null };
@@ -44,26 +45,52 @@ export default function ChatPage() {
   const [history, setHistory] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+
+  // Paso 22 (memoria conversacional): el historial ya no vive solo en
+  // este estado — el servidor lo persiste en chat_messages y es la
+  // fuente real. Al montar, se carga lo que ya existe (antes se
+  // perdía todo al recargar la página).
+  useEffect(() => {
+    let cancelled = false;
+    async function loadHistory() {
+      const supabase = createClient();
+      const { data } = await supabase
+        .from("chat_messages")
+        .select("role, content, table_data")
+        .eq("organization_id", orgId)
+        .order("created_at", { ascending: true })
+        .limit(50);
+      if (!cancelled && data) {
+        setHistory(
+          data.map((m) => ({
+            role: m.role as Message["role"],
+            content: m.content,
+            table: (m.table_data as Message["table"]) ?? null,
+          }))
+        );
+      }
+      if (!cancelled) setLoadingHistory(false);
+    }
+    loadHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId]);
 
   const send = useCallback(
     async (text: string) => {
       if (!text.trim()) return;
       setLoading(true);
-      const nextHistory: Message[] = [...history, { role: "user", content: text }];
-      setHistory(nextHistory);
+      setHistory((h) => [...h, { role: "user", content: text }]);
       setInput("");
 
-      // "history" tiene un campo "table" (solo para mostrar en esta
-      // pantalla) que los proveedores de IA no reconocen en su
-      // esquema de mensajes y rechazan de plano — se manda solo
-      // role/content, como espera cualquier API de chat.
+      // El servidor ahora carga el historial de chat_messages
+      // directo — ya no hace falta mandarlo en cada request.
       const res = await fetch(`/api/org/${orgId}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: text,
-          history: history.map(({ role, content }) => ({ role, content })),
-        }),
+        body: JSON.stringify({ message: text }),
       });
       const data = await res.json();
       const reply = data.reply ?? data.error ?? "";
@@ -72,7 +99,7 @@ export default function ChatPage() {
       setLoading(false);
       if (reply) speak(reply);
     },
-    [history, orgId, speak]
+    [orgId, speak]
   );
 
   return (
@@ -85,6 +112,7 @@ export default function ChatPage() {
       </div>
 
       <div className="w-full max-w-md flex flex-col gap-2">
+        {loadingHistory && <p className="text-xs text-gray-500 text-center">Cargando conversación...</p>}
         {history.map((m, i) => (
           <div key={i} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
             <p className="text-sm border rounded px-3 py-2">{m.content}</p>
