@@ -1,9 +1,22 @@
 import type { Metadata } from "next";
-import { Inter, Space_Grotesk } from "next/font/google";
+import { Inter, Orbitron, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
+// Tres roles tipográficos (ver README, "Tema visual"):
+//   display → titulares y cifras del HUD
+//   mono    → etiquetas, metadatos y todo dato tabular
+//   body    → texto corrido
 const body = Inter({ subsets: ["latin"], variable: "--font-body" });
-const display = Space_Grotesk({ subsets: ["latin"], variable: "--font-display" });
+const display = Orbitron({
+  subsets: ["latin"],
+  weight: ["700", "900"],
+  variable: "--font-display",
+});
+const mono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-mono",
+});
 
 export const metadata: Metadata = {
   title: "Empresa AI",
@@ -17,7 +30,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="es">
-      <body className={`${body.variable} ${display.variable} font-sans`}>
+      <body
+        className={`${body.variable} ${display.variable} ${mono.variable} font-sans`}
+      >
         {children}
       </body>
     </html>

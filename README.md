@@ -767,6 +767,46 @@ tokens genéricos (`text-gray-500`, `border`, `bg-black text-white`
 para el botón primario) en vez de los colores `core-*` directo, así
 todo queda consistente con una sola fuente de verdad en el config.
 
+### Sistema visual "Núcleo"
+
+El rediseño (rama `claude/confirm-stack-ymm2yj`) agrega un sistema de
+componentes sobre la paleta existente, sin cambiar ningún color. Vive
+en `@layer components` de `app/globals.css` porque el cromo de HUD
+(esquinas, halos, ambiente, canvas) no se expresa bien sólo con
+utilidades de Tailwind.
+
+**Tipografía — tres roles.** `--font-display` (Orbitron) para
+titulares y cifras, `--font-mono` (JetBrains Mono) para etiquetas y
+datos tabulares, `--font-body` (Inter) para texto corrido. Ojo:
+`font-sans` está remapeado a `--font-body` en el config — sin eso,
+Tailwind resolvía su stack por defecto y la fuente de cuerpo nunca se
+aplicaba.
+
+**Importes.** `lib/money.ts` es la única fuente de verdad. Nunca
+redondear a entero (hay totales con céntimos) y siempre respetar
+`transactions.currency` (el default del esquema es `PEN`).
+
+**Rendimiento — dos trampas ya pisadas.** No usar `filter: blur()`
+sobre superficies grandes: un degradado radial ya es suave y el blur
+costaba ~10 fps. Y no poner `backdrop-filter` en cada tarjeta: detrás
+de un widget sólo hay degradados difusos, así que no se ve pero cuesta
+~15 fps con una docena en pantalla. Entre las dos, el tablero pasó de
+8 a 60 fps.
+
+**Componentes.** `OrgShell` (riel + barra + ambiente), `Board`
+(widgets reordenables con FLIP, arrastre y teclado), `Reactor`
+(asistente en canvas), `Sparkline`, `TrendChart`, `Icon`, `Field`,
+`Page`.
+
+**Los dos gráficos conviven a propósito.** `TrendChart` compara dos
+series (ingresos vs. egresos, 6 meses); `Sparkline` muestra la
+trayectoria de una serie derivada (saldo acumulado, 30 días). Ninguno
+reemplaza al otro. `TrendChart` no se dibuja si hay menos de 3 meses
+con movimiento: con menos no hay tendencia que leer.
+
+**Pendiente de migrar al sistema:** `documents/page.tsx` — main la
+reescribió con el OCR del Paso 14 y migrarla a ciegas era riesgoso.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,

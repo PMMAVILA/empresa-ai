@@ -1,9 +1,19 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import Field from "@/components/Field";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
+import { DeleteButton } from "@/components/DeleteButton";
 import { addPayment, updateTransaction, deleteTransaction } from "../actions";
 import { uploadDocument } from "../../documents/actions";
-import { DeleteButton } from "@/components/DeleteButton";
+import { money } from "@/lib/money";
+
+const TIPOS_DOC = [
+  { value: "", label: "— tipo —" },
+  { value: "invoice", label: "Factura" },
+  { value: "receipt", label: "Boleta / Recibo" },
+  { value: "other", label: "Otro" },
+];
 
 export default async function TransactionDetailPage({
   params,
@@ -12,16 +22,12 @@ export default async function TransactionDetailPage({
   params: { id: string; txId: string };
   searchParams: { error?: string };
 }) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+  const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: tx } = await supabase
     .from("transactions")
     .select(
-      "id, type, transaction_date, total, description, customers(name), suppliers(name)"
+      "id, type, transaction_date, total, currency, description, customers(name), suppliers(name)"
     )
     .eq("id", params.txId)
     .single();
@@ -56,167 +62,161 @@ export default async function TransactionDetailPage({
     })
   );
 
+  const ingreso = tx.type === "income";
+  const moneda = (tx as any).currency ?? undefined;
+  const total = Number(tx.total ?? 0);
+  const pagado = (payments ?? []).reduce((a, p) => a + Number(p.amount ?? 0), 0);
+  const saldo = total - pagado;
+  // Hay filas reales con más pagado que total (saldo negativo): eso es
+  // un sobrepago, no una transacción saldada, y merece decirlo.
+  const sobrepago = saldo < 0;
+  const contraparte =
+    (tx as any).customers?.name || (tx as any).suppliers?.name || tx.description || "Sin referencia";
+
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link
-          href={`/dashboard/org/${params.id}/transactions`}
-          className="text-xs underline text-gray-500"
-        >
-          ← Transacciones
-        </Link>
-        <h1 className="text-xl font-semibold">
-          {tx.type === "income" ? "Ingreso" : "Egreso"} — {tx.transaction_date}
-        </h1>
-        <p className="text-sm text-gray-500">
-          {(tx as any).customers?.name || (tx as any).suppliers?.name || tx.description}
-        </p>
-        <p className="text-sm font-medium">Total: {tx.total}</p>
-      </div>
+    <OrgShell orgId={params.id} orgName={org.name} section="transactions" email={user.email}>
+      <PageHead
+        title={ingreso ? "INGRESO" : "EGRESO"}
+        description={`${contraparte} · ${tx.transaction_date}`}
+      />
+      <ErrorBanner message={searchParams.error} />
 
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">
-          {searchParams.error}
-        </p>
-      )}
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-gray-500">Editar</h2>
-        <form
-          action={updateTransaction.bind(null, params.id, params.txId)}
-          className="flex flex-col gap-2"
-        >
-          <input
-            name="transaction_date"
-            type="date"
-            required
-            defaultValue={tx.transaction_date}
-            className="border rounded px-3 py-2 text-sm"
-          />
-          <input
-            name="description"
-            placeholder="Descripción"
-            defaultValue={tx.description ?? ""}
-            className="border rounded px-3 py-2 text-sm"
-          />
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-            Guardar cambios
-          </button>
-        </form>
-        <DeleteButton
-          action={deleteTransaction.bind(null, params.id, params.txId)}
-          confirmText="¿Eliminar esta transacción? También se borran sus líneas y pagos. Esta acción no se puede deshacer."
-        />
-      </div>
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-gray-500">Documentos</h2>
-        <ul className="flex flex-col gap-2">
-          {documentsWithUrls.map((d) => (
-            <li key={d.id} className="border rounded px-3 py-2 text-sm">
-              {d.signedUrl ? (
-                <a href={d.signedUrl} target="_blank" className="underline">
-                  {d.document_type || "Documento"}
-                </a>
-              ) : (
-                d.document_type || "Documento"
-              )}
-            </li>
-          ))}
-          {documentsWithUrls.length === 0 && (
-            <p className="text-sm text-gray-500">Sin documentos vinculados.</p>
+      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <Panel title="Saldo" icon="flow">
+          <div className="relative z-10 grid grid-cols-3 gap-3">
+            <div>
+              <div className="label">Total</div>
+              <div className="kpi mt-1">{money(total, moneda)}</div>
+            </div>
+            <div>
+              <div className="label">Pagado</div>
+              <div className="kpi mt-1 pos">{money(pagado, moneda)}</div>
+            </div>
+            <div>
+              <div className="label">Saldo</div>
+              <div className={`kpi mt-1 ${saldo === 0 ? "pos" : "neg"}`}>
+                {money(saldo, moneda)}
+              </div>
+            </div>
+          </div>
+          {saldo > 0 && (
+            <p className="row-s mt-3">
+              {ingreso ? "Falta cobrar" : "Falta pagar"} {money(saldo, moneda)}.
+              Registralo abajo cuando entre.
+            </p>
           )}
-        </ul>
-        <form
-          action={uploadDocument.bind(null, params.id)}
-          className="flex flex-col gap-2 border-t pt-3 mt-2"
-        >
-          <input type="hidden" name="linked_entity_id" value={params.txId} />
-          <input
-            type="hidden"
-            name="return_to"
-            value={`/dashboard/org/${params.id}/transactions/${params.txId}`}
-          />
-          <input name="file" type="file" required className="text-sm" />
-          <select name="document_type" className="border rounded px-3 py-2 text-sm">
-            <option value="">-- tipo --</option>
-            <option value="invoice">Factura</option>
-            <option value="receipt">Boleta/Recibo</option>
-            <option value="other">Otro</option>
-          </select>
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-            Adjuntar documento
-          </button>
-        </form>
-      </div>
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-gray-500">Líneas</h2>
-        <ul className="flex flex-col gap-2">
-          {items?.map((it: any) => (
-            <li
-              key={it.id}
-              className="border rounded px-3 py-2 text-sm flex justify-between"
-            >
-              <span>
-                {it.products?.name || it.description} × {it.quantity}
-              </span>
-              <span>{it.subtotal}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-gray-500">Pagos</h2>
-        <ul className="flex flex-col gap-2">
-          {payments?.map((p) => (
-            <li
-              key={p.id}
-              className="border rounded px-3 py-2 text-sm flex justify-between"
-            >
-              <span>
-                {p.payment_date} · {p.method}
-              </span>
-              <span>{p.amount}</span>
-            </li>
-          ))}
-          {payments?.length === 0 && (
-            <p className="text-sm text-gray-500">Sin pagos registrados.</p>
+          {sobrepago && (
+            <p className="row-s mt-3" style={{ color: "var(--spark)" }}>
+              Hay {money(-saldo, moneda)} pagados de más sobre el total.
+              Revisá los pagos o el total de la transacción.
+            </p>
           )}
-        </ul>
+        </Panel>
 
-        <form
-          action={addPayment.bind(null, params.id, params.txId)}
-          className="flex flex-col gap-2 border-t pt-3 mt-2"
-        >
-          <input
-            name="amount"
-            type="number"
-            step="0.01"
-            placeholder="Monto"
-            required
-            className="border rounded px-3 py-2 text-sm"
-          />
-          <input
-            name="payment_date"
-            type="date"
-            required
-            className="border rounded px-3 py-2 text-sm"
-          />
-          <input
-            name="method"
-            placeholder="Método (efectivo, transferencia...)"
-            className="border rounded px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            className="bg-black text-white rounded px-3 py-2 text-sm"
+        <Panel title="Editar" icon="file">
+          <form
+            action={updateTransaction.bind(null, params.id, params.txId)}
+            className="relative z-10 flex flex-col gap-3"
           >
-            Registrar pago
-          </button>
-        </form>
+            <Field label="Fecha" name="transaction_date" type="date" required defaultValue={tx.transaction_date} />
+            <Field label="Descripción" name="description" defaultValue={tx.description} />
+            <button type="submit" className="btn-hud btn-hud-primary mt-1">Guardar cambios</button>
+          </form>
+          <div className="relative z-10 mt-5 border-t pt-4">
+            <p className="label mb-2">Zona de riesgo</p>
+            <DeleteButton
+              action={deleteTransaction.bind(null, params.id, params.txId)}
+              confirmText="¿Eliminar esta transacción? También se borran sus líneas y pagos. Esta acción no se puede deshacer."
+              label="Eliminar transacción"
+            />
+          </div>
+        </Panel>
+
+        <Panel title={`Líneas · ${items?.length ?? 0}`} icon="box">
+          {items && items.length > 0 ? (
+            <div className="rows">
+              {items.map((it: any) => (
+                <div key={it.id} className="row">
+                  <div className="row-main">
+                    <div className="row-t">{it.products?.name || it.description}</div>
+                    <div className="row-s">
+                      {it.quantity} × {money(Number(it.unit_price ?? 0), moneda)}
+                    </div>
+                  </div>
+                  <div className="row-v">{money(Number(it.subtotal ?? 0), moneda)}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Empty>Esta transacción no tiene líneas de detalle.</Empty>
+          )}
+        </Panel>
+
+        <Panel title={`Pagos · ${payments?.length ?? 0}`} icon="flow">
+          {payments && payments.length > 0 ? (
+            <div className="rows">
+              {payments.map((p) => (
+                <div key={p.id} className="row">
+                  <div className="row-main">
+                    <div className="row-t">{p.method || "Sin método"}</div>
+                    <div className="row-s">{p.payment_date}</div>
+                  </div>
+                  <div className="row-v pos">{money(Number(p.amount ?? 0), moneda)}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Empty>Sin pagos registrados.</Empty>
+          )}
+
+          <form
+            action={addPayment.bind(null, params.id, params.txId)}
+            className="relative z-10 mt-4 flex flex-col gap-3 border-t pt-4"
+          >
+            <Field label="Monto" name="amount" type="number" step="0.01" required placeholder="0.00" />
+            <Field label="Fecha" name="payment_date" type="date" required />
+            <Field label="Método" name="method" placeholder="Efectivo, transferencia…" />
+            <button type="submit" className="btn-hud mt-1">Registrar pago</button>
+          </form>
+        </Panel>
+
+        <Panel title={`Documentos · ${documentsWithUrls.length}`} icon="file">
+          {documentsWithUrls.length > 0 ? (
+            <div className="rows">
+              {documentsWithUrls.map((d) => (
+                <div key={d.id} className="row">
+                  <div className="row-main">
+                    {d.signedUrl ? (
+                      <a href={d.signedUrl} target="_blank" rel="noreferrer" className="row-t">
+                        {d.document_type || "Documento"}
+                      </a>
+                    ) : (
+                      <div className="row-t">{d.document_type || "Documento"}</div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Empty>Sin documentos vinculados.</Empty>
+          )}
+
+          <form
+            action={uploadDocument.bind(null, params.id)}
+            className="relative z-10 mt-4 flex flex-col gap-3 border-t pt-4"
+          >
+            <input type="hidden" name="linked_entity_id" value={params.txId} />
+            <input
+              type="hidden"
+              name="return_to"
+              value={`/dashboard/org/${params.id}/transactions/${params.txId}`}
+            />
+            <Field label="Archivo" name="file" type="file" required />
+            <Field label="Tipo" name="document_type" options={TIPOS_DOC} />
+            <button type="submit" className="btn-hud mt-1">Adjuntar documento</button>
+          </form>
+        </Panel>
       </div>
-    </main>
+    </OrgShell>
   );
 }

@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
+import { money } from "@/lib/money";
 import NewTransactionForm from "./NewTransactionForm";
 
 export default async function TransactionsPage({
@@ -10,72 +12,76 @@ export default async function TransactionsPage({
   params: { id: string };
   searchParams: { error?: string };
 }) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+  const { supabase, user, org } = await requireOrg(params.id);
 
-  const [
-    { data: transactions },
-    { data: customers },
-    { data: suppliers },
-    { data: products },
-  ] = await Promise.all([
-    supabase
-      .from("transactions")
-      .select(
-        "id, type, transaction_date, total, description, customers(name), suppliers(name)"
-      )
-      .eq("organization_id", params.id)
-      .order("transaction_date", { ascending: false }),
-    supabase.from("customers").select("id, name").eq("organization_id", params.id),
-    supabase.from("suppliers").select("id, name").eq("organization_id", params.id),
-    supabase.from("products").select("id, name").eq("organization_id", params.id),
-  ]);
+  const [{ data: transactions }, { data: customers }, { data: suppliers }, { data: products }] =
+    await Promise.all([
+      supabase
+        .from("transactions")
+        .select(
+          "id, type, transaction_date, total, currency, description, customers(name), suppliers(name)"
+        )
+        .eq("organization_id", params.id)
+        .order("transaction_date", { ascending: false }),
+      supabase.from("customers").select("id, name").eq("organization_id", params.id),
+      supabase.from("suppliers").select("id, name").eq("organization_id", params.id),
+      supabase.from("products").select("id, name").eq("organization_id", params.id),
+    ]);
+
+  const tx = (transactions ?? []) as any[];
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href={`/dashboard/org/${params.id}`} className="text-xs underline text-gray-500">
-          ← Organización
-        </Link>
-        <h1 className="text-xl font-semibold">Transacciones</h1>
-      </div>
+    <OrgShell orgId={params.id} orgName={org.name} section="transactions" email={user.email}>
+      <PageHead title="TRANSACCIONES" description="Todo lo que entra y lo que sale." />
+      <ErrorBanner message={searchParams.error} />
 
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">
-          {searchParams.error}
-        </p>
-      )}
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <ul className="flex flex-col gap-2">
-          {transactions?.map((t: any) => (
-            <li key={t.id} className="border rounded px-3 py-2 text-sm">
-              <Link
-                href={`/dashboard/org/${params.id}/transactions/${t.id}`}
-                className="underline font-medium"
-              >
-                {t.type === "income" ? "Ingreso" : "Egreso"} — {t.transaction_date}
-              </Link>
-              <p className="text-gray-500">
-                {t.customers?.name || t.suppliers?.name || t.description || ""} · Total: {t.total}
-              </p>
-            </li>
-          ))}
-          {transactions?.length === 0 && (
-            <p className="text-sm text-gray-500">Todavía no hay transacciones.</p>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title={`${tx.length} movimientos`} icon="flow">
+          {tx.length > 0 ? (
+            <div className="rows">
+              {tx.map((t) => {
+                const ingreso = t.type === "income";
+                return (
+                  <Link
+                    key={t.id}
+                    href={`/dashboard/org/${params.id}/transactions/${t.id}`}
+                    className="row no-underline"
+                  >
+                    <span
+                      className="tick-dot"
+                      style={{ color: ingreso ? "var(--amber)" : "var(--spark)" }}
+                    />
+                    <div className="row-main">
+                      <div className="row-t">
+                        {t.customers?.name || t.suppliers?.name || t.description || "Sin referencia"}
+                      </div>
+                      <div className="row-s">
+                        {ingreso ? "Ingreso" : "Egreso"} · {t.transaction_date}
+                      </div>
+                    </div>
+                    <div className={`row-v ${ingreso ? "pos" : "neg"}`}>
+                      {ingreso ? "+" : "−"} {money(Number(t.total ?? 0), t.currency)}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <Empty>Todavía no hay transacciones. Cargá la primera con el formulario de al lado.</Empty>
           )}
-        </ul>
+        </Panel>
 
-        <NewTransactionForm
-          orgId={params.id}
-          customers={customers ?? []}
-          suppliers={suppliers ?? []}
-          products={products ?? []}
-        />
+        <Panel title="Nueva transacción" icon="flow">
+          <div className="relative z-10">
+            <NewTransactionForm
+              orgId={params.id}
+              customers={customers ?? []}
+              suppliers={suppliers ?? []}
+              products={products ?? []}
+            />
+          </div>
+        </Panel>
       </div>
-    </main>
+    </OrgShell>
   );
 }

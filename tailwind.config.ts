@@ -35,8 +35,14 @@ const config: Config = {
         white: "#1A1206",
       },
       fontFamily: {
+        // `sans` se remapea a propósito: el <body> lleva `font-sans` y
+        // sin esto Tailwind resolvía su stack por defecto, así que la
+        // fuente de cuerpo cargada por next/font nunca llegaba a
+        // aplicarse (se veía ui-sans-serif del sistema).
+        sans: ["var(--font-body)", "ui-sans-serif", "system-ui", "sans-serif"],
         display: ["var(--font-display)"],
         body: ["var(--font-body)"],
+        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
       // Paso 17 (dashboard): entrada con stagger para las tarjetas
       // KPI y crecimiento de barras del gráfico de tendencia. Solo

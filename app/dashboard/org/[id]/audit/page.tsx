@@ -1,17 +1,9 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import { PageHead, Panel, Empty } from "@/components/Page";
 
-export default async function AuditPage({
-  params,
-}: {
-  params: { id: string };
-}) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+export default async function AuditPage({ params }: { params: { id: string } }) {
+  const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: logs } = await supabase
     .from("audit_logs")
@@ -21,31 +13,36 @@ export default async function AuditPage({
     .limit(100);
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href={`/dashboard/org/${params.id}`} className="text-xs underline text-gray-500">
-          ← Organización
-        </Link>
-        <h1 className="text-xl font-semibold">Auditoría</h1>
-      </div>
+    <OrgShell orgId={params.id} orgName={org.name} section="audit" email={user.email}>
+      <PageHead title="AUDITORÍA" description="Quién cambió qué, y cuándo." />
 
-      <div className="w-full max-w-md flex flex-col gap-2">
-        {logs?.map((l: any) => (
-          <details key={l.id} className="border rounded px-3 py-2 text-sm">
-            <summary className="cursor-pointer">
-              <span className="font-medium">{l.action}</span> · {l.entity_type} ·{" "}
-              {l.profiles?.full_name || l.profiles?.email || "sistema"} ·{" "}
-              {new Date(l.created_at).toLocaleString()}
-            </summary>
-            <pre className="text-xs bg-gray-50 rounded p-2 mt-2 overflow-x-auto">
-              {JSON.stringify({ old: l.old_data, new: l.new_data }, null, 2)}
-            </pre>
-          </details>
-        ))}
-        {logs?.length === 0 && (
-          <p className="text-sm text-gray-500">Sin actividad registrada todavía.</p>
+      <Panel title={`${logs?.length ?? 0} eventos`} icon="shield">
+        {logs && logs.length > 0 ? (
+          <div className="relative z-10 flex flex-col gap-1">
+            {logs.map((l: any) => (
+              <details key={l.id} className="row block">
+                <summary className="cursor-pointer list-none">
+                  <span className="row-t mono text-xs" style={{ color: "var(--amber)" }}>
+                    {l.entity_type} · {l.action}
+                  </span>
+                  <span className="row-s">
+                    {l.profiles?.full_name || l.profiles?.email || "sistema"} ·{" "}
+                    {new Date(l.created_at).toLocaleString("es-PE")}
+                  </span>
+                </summary>
+                <pre
+                  className="mono mt-2 overflow-x-auto rounded-md border p-2 text-[11px]"
+                  style={{ background: "rgba(0,0,0,.4)", color: "var(--ink-2)" }}
+                >
+                  {JSON.stringify({ antes: l.old_data, después: l.new_data }, null, 2)}
+                </pre>
+              </details>
+            ))}
+          </div>
+        ) : (
+          <Empty>Sin actividad registrada todavía.</Empty>
         )}
-      </div>
-    </main>
+      </Panel>
+    </OrgShell>
   );
 }

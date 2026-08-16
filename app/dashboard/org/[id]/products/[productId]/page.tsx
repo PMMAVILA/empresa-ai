@@ -1,8 +1,10 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { updateProduct, deleteProduct } from "../actions";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import Field from "@/components/Field";
+import { PageHead, ErrorBanner, Panel } from "@/components/Page";
 import { DeleteButton } from "@/components/DeleteButton";
+import { updateProduct, deleteProduct } from "../actions";
 
 export default async function ProductDetailPage({
   params,
@@ -11,11 +13,7 @@ export default async function ProductDetailPage({
   params: { id: string; productId: string };
   searchParams: { error?: string };
 }) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+  const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: product } = await supabase
     .from("products")
@@ -28,60 +26,35 @@ export default async function ProductDetailPage({
   }
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href={`/dashboard/org/${params.id}/products`} className="text-xs underline text-gray-500">
-          ← Productos
-        </Link>
-        <h1 className="text-xl font-semibold">Editar producto</h1>
+    <OrgShell orgId={params.id} orgName={org.name} section="products" email={user.email}>
+      <PageHead title={product.name} description="Editar producto" />
+      <ErrorBanner message={searchParams.error} />
+
+      <div className="max-w-xl">
+        <Panel title="Datos del producto" icon="box">
+          <form
+            action={updateProduct.bind(null, params.id, params.productId)}
+            className="relative z-10 flex flex-col gap-3"
+          >
+            <Field label="Nombre" name="name" required defaultValue={product.name} />
+            <Field label="SKU" name="sku" defaultValue={product.sku} />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Precio" name="price" type="number" step="0.01" defaultValue={product.price} />
+              <Field label="Costo" name="cost" type="number" step="0.01" defaultValue={product.cost} />
+            </div>
+            <button type="submit" className="btn-hud btn-hud-primary mt-1">Guardar cambios</button>
+          </form>
+
+          <div className="relative z-10 mt-5 border-t pt-4">
+            <p className="label mb-2">Zona de riesgo</p>
+            <DeleteButton
+              action={deleteProduct.bind(null, params.id, params.productId)}
+              confirmText={`¿Eliminar ${product.name}? Esta acción no se puede deshacer.`}
+              label="Eliminar producto"
+            />
+          </div>
+        </Panel>
       </div>
-
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">{searchParams.error}</p>
-      )}
-
-      <form
-        action={updateProduct.bind(null, params.id, params.productId)}
-        className="w-full max-w-md flex flex-col gap-2"
-      >
-        <input
-          name="name"
-          placeholder="Nombre"
-          required
-          defaultValue={product.name ?? ""}
-          className="border rounded px-3 py-2 text-sm"
-        />
-        <input
-          name="sku"
-          placeholder="SKU"
-          defaultValue={product.sku ?? ""}
-          className="border rounded px-3 py-2 text-sm"
-        />
-        <input
-          name="price"
-          type="number"
-          step="0.01"
-          placeholder="Precio"
-          defaultValue={product.price ?? ""}
-          className="border rounded px-3 py-2 text-sm"
-        />
-        <input
-          name="cost"
-          type="number"
-          step="0.01"
-          placeholder="Costo"
-          defaultValue={product.cost ?? ""}
-          className="border rounded px-3 py-2 text-sm"
-        />
-        <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-          Guardar cambios
-        </button>
-      </form>
-
-      <DeleteButton
-        action={deleteProduct.bind(null, params.id, params.productId)}
-        confirmText={`¿Eliminar ${product.name}? Esta acción no se puede deshacer.`}
-      />
-    </main>
+    </OrgShell>
   );
 }

@@ -1,36 +1,41 @@
 import Link from "next/link";
+import Ambient from "@/components/Ambient";
+import Field from "@/components/Field";
+import { IconSprite } from "@/components/Icon";
+import { Panel } from "@/components/Page";
 import { signup } from "./actions";
 
 export default function SignupPage() {
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center gap-4 px-6">
-      <h1 className="text-xl font-semibold">Crear cuenta</h1>
-      <form action={signup} className="flex flex-col gap-3 w-full max-w-sm">
-        <input
-          name="email"
-          type="email"
-          placeholder="Email"
-          required
-          className="border rounded px-3 py-2"
-        />
-        <input
-          name="password"
-          type="password"
-          placeholder="Contraseña"
-          required
-          minLength={6}
-          className="border rounded px-3 py-2"
-        />
-        <button
-          type="submit"
-          className="bg-black text-white rounded px-3 py-2"
-        >
-          Registrarme
-        </button>
-      </form>
-      <p className="text-sm text-gray-500">
-        ¿Ya tenés cuenta? <Link href="/auth/login" className="underline">Iniciá sesión</Link>
-      </p>
-    </main>
+    <>
+      <IconSprite />
+      <Ambient />
+      <main className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-6 px-5 py-10">
+        <div className="text-center">
+          <h1 className="stage-title">EMPRESA AI</h1>
+        </div>
+
+        <div className="w-full max-w-sm">
+          <Panel title="Crear cuenta" icon="core">
+            <form action={signup} className="relative z-10 flex flex-col gap-3">
+              <Field label="Email" name="email" type="email" required placeholder="vos@empresa.com" />
+              <Field
+                label="Contraseña"
+                name="password"
+                type="password"
+                required
+                minLength={6}
+                hint="Mínimo 6 caracteres."
+              />
+              <button type="submit" className="btn-hud btn-hud-primary mt-1">Registrarme</button>
+            </form>
+          </Panel>
+        </div>
+
+        <p className="text-sm" style={{ color: "var(--ink-2)" }}>
+          ¿Ya tenés cuenta? <Link href="/auth/login">Iniciá sesión</Link>
+        </p>
+      </main>
+    </>
   );
 }

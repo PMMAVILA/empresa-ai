@@ -8,6 +8,7 @@ import {
   callNemotron,
   callGemini,
   callOrchestrator,
+  SinProveedoresConfigurados,
 } from "@/lib/ai/providers";
 import type { ChatMessage } from "@/lib/ai/provider";
 
@@ -487,6 +488,17 @@ datos — el cliente no es técnico, hablale siempre en términos simples y coti
     // "confirmando" algo que jamás pasó, solo por sonar servicial. Es
     // el mismo bug de confianza por otra puerta — se corta acá con un
     // mensaje fijo y honesto, sin ningún LLM de por medio.
+    // Falta configuración: reintentar no sirve, hay que cargar una clave.
+    if (err instanceof SinProveedoresConfigurados) {
+      console.error("Sin proveedores de IA configurados: revisá .env.local");
+      return {
+        reply:
+          "Todavía no hay ningún proveedor de IA configurado, así que no puedo " +
+          "responder. Hace falta cargar al menos una clave (GROQ_API_KEY, " +
+          "GEMINI_API_KEY, MISTRAL_API_KEY o NVIDIA_API_KEY) en .env.local y " +
+          "reiniciar el servidor.",
+      };
+    }
     console.error("Error en /api/org/[id]/chat, orquestador no disponible:", err);
     return {
       reply:

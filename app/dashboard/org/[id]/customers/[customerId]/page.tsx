@@ -1,8 +1,10 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { updateCustomer, deleteCustomer } from "../actions";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import Field from "@/components/Field";
+import { PageHead, ErrorBanner, Panel } from "@/components/Page";
 import { DeleteButton } from "@/components/DeleteButton";
+import { updateCustomer, deleteCustomer } from "../actions";
 
 export default async function CustomerDetailPage({
   params,
@@ -11,11 +13,7 @@ export default async function CustomerDetailPage({
   params: { id: string; customerId: string };
   searchParams: { error?: string };
 }) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+  const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: customer } = await supabase
     .from("customers")
@@ -28,63 +26,34 @@ export default async function CustomerDetailPage({
   }
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href={`/dashboard/org/${params.id}/customers`} className="text-xs underline text-gray-500">
-          ← Clientes
-        </Link>
-        <h1 className="text-xl font-semibold">Editar cliente</h1>
+    <OrgShell orgId={params.id} orgName={org.name} section="customers" email={user.email}>
+      <PageHead title={customer.name} description="Editar cliente" />
+      <ErrorBanner message={searchParams.error} />
+
+      <div className="max-w-xl">
+        <Panel title="Datos del cliente" icon="users">
+          <form
+            action={updateCustomer.bind(null, params.id, params.customerId)}
+            className="relative z-10 flex flex-col gap-3"
+          >
+            <Field label="Nombre" name="name" required defaultValue={customer.name} />
+            <Field label="Email" name="email" type="email" defaultValue={customer.email} />
+            <Field label="Teléfono" name="phone" type="tel" defaultValue={customer.phone} />
+            <Field label="RUC / DNI" name="tax_id" defaultValue={customer.tax_id} />
+            <Field label="Dirección" name="address" defaultValue={customer.address} />
+            <button type="submit" className="btn-hud btn-hud-primary mt-1">Guardar cambios</button>
+          </form>
+
+          <div className="relative z-10 mt-5 border-t pt-4">
+            <p className="label mb-2">Zona de riesgo</p>
+            <DeleteButton
+              action={deleteCustomer.bind(null, params.id, params.customerId)}
+              confirmText={`¿Eliminar a ${customer.name}? Esta acción no se puede deshacer.`}
+              label="Eliminar cliente"
+            />
+          </div>
+        </Panel>
       </div>
-
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">{searchParams.error}</p>
-      )}
-
-      <form
-        action={updateCustomer.bind(null, params.id, params.customerId)}
-        className="w-full max-w-md flex flex-col gap-2"
-      >
-        <input
-          name="name"
-          placeholder="Nombre"
-          required
-          defaultValue={customer.name ?? ""}
-          className="border rounded px-3 py-2 text-sm"
-        />
-        <input
-          name="email"
-          type="email"
-          placeholder="Email"
-          defaultValue={customer.email ?? ""}
-          className="border rounded px-3 py-2 text-sm"
-        />
-        <input
-          name="phone"
-          placeholder="Teléfono"
-          defaultValue={customer.phone ?? ""}
-          className="border rounded px-3 py-2 text-sm"
-        />
-        <input
-          name="tax_id"
-          placeholder="RUC/DNI"
-          defaultValue={customer.tax_id ?? ""}
-          className="border rounded px-3 py-2 text-sm"
-        />
-        <input
-          name="address"
-          placeholder="Dirección"
-          defaultValue={customer.address ?? ""}
-          className="border rounded px-3 py-2 text-sm"
-        />
-        <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-          Guardar cambios
-        </button>
-      </form>
-
-      <DeleteButton
-        action={deleteCustomer.bind(null, params.id, params.customerId)}
-        confirmText={`¿Eliminar a ${customer.name}? Esta acción no se puede deshacer.`}
-      />
-    </main>
+    </OrgShell>
   );
 }
