@@ -11,6 +11,7 @@ import {
   SinProveedoresConfigurados,
 } from "@/lib/ai/providers";
 import type { ChatMessage } from "@/lib/ai/provider";
+import { checkUsageLimit, incrementUsage } from "@/lib/freemium/check";
 
 const ROUTE_TO_MODEL_TOOL: OpenAITool = {
   type: "function",
@@ -529,6 +530,14 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     );
   }
 
+  // Paso 23 (Freemium): chequeo ANTES de gastar la llamada real al
+  // proveedor de IA — si no hay cupo, ni siquiera se arma el pedido al
+  // orquestador. Mensaje claro en español, no un error técnico.
+  const usage = await checkUsageLimit(supabase, params.id, "ai_message");
+  if (!usage.allowed) {
+    return Response.json({ reply: usage.reason });
+  }
+
   const { message } = await req.json();
 
   // Paso 22 (memoria conversacional): el historial ya no lo manda el
@@ -575,6 +584,11 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     org.name,
     preferencesNote
   );
+
+  // Paso 23 (Freemium): se cuenta después de una respuesta real del
+  // orquestador (no se cuenta el rechazo de arriba por falta de cupo).
+  // Best-effort, mismo criterio que el resto de la app.
+  await incrementUsage(supabase, params.id, "ai_message");
 
   // Best-effort: si falla el guardado, no rompe la respuesta al
   // usuario — mismo criterio que embeddings (Paso 16).

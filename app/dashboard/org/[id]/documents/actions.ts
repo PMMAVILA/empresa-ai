@@ -12,6 +12,7 @@ import {
   mergeDuplicateCandidates,
   registerTransactionFromDocument,
 } from "@/lib/documents/duplicate-matching";
+import { checkUsageLimit, incrementUsage } from "@/lib/freemium/check";
 
 export async function uploadDocument(orgId: string, formData: FormData) {
   const supabase = await createClient();
@@ -21,6 +22,16 @@ export async function uploadDocument(orgId: string, formData: FormData) {
     redirect(
       `/dashboard/org/${orgId}/documents?error=` +
         encodeURIComponent("Elegí un archivo")
+    );
+  }
+
+  // Paso 23 (Freemium): chequeo de cupo de almacenamiento ANTES de
+  // subir el archivo — evita gastar el upload si de todos modos se va
+  // a rechazar.
+  const storageCheck = await checkUsageLimit(supabase, orgId, "storage", file.size);
+  if (!storageCheck.allowed) {
+    redirect(
+      `/dashboard/org/${orgId}/documents?error=` + encodeURIComponent(storageCheck.reason!)
     );
   }
 
@@ -53,6 +64,7 @@ export async function uploadDocument(orgId: string, formData: FormData) {
     organization_id: orgId,
     file_path: path,
     file_hash: fileHash,
+    file_size: file.size,
     document_type: (formData.get("document_type") as string) || null,
     notes: (formData.get("notes") as string) || null,
     linked_entity_type: linkedEntityId ? "transaction" : null,
@@ -65,6 +77,8 @@ export async function uploadDocument(orgId: string, formData: FormData) {
         encodeURIComponent(error.message)
     );
   }
+
+  await incrementUsage(supabase, orgId, "storage", file.size);
 
   const returnTo = (formData.get("return_to") as string) || `/dashboard/org/${orgId}/documents`;
   revalidatePath(returnTo);
@@ -104,7 +118,7 @@ export async function deleteDocument(orgId: string, id: string) {
 
   const { data: doc } = await supabase
     .from("documents")
-    .select("file_path")
+    .select("file_path, file_size")
     .eq("id", id)
     .single();
 
@@ -113,6 +127,12 @@ export async function deleteDocument(orgId: string, id: string) {
   }
 
   const { error } = await supabase.from("documents").delete().eq("id", id);
+
+  // Paso 23 (Freemium): libera el cupo de almacenamiento que ocupaba
+  // este archivo — best-effort, no bloquea el borrado si falla.
+  if (!error && doc?.file_size) {
+    await incrementUsage(supabase, orgId, "storage", -doc.file_size);
+  }
 
   if (error) {
     redirect(
@@ -156,6 +176,12 @@ export async function requestDocumentExtraction(orgId: string, documentId: strin
     );
   }
 
+  // Paso 23 (Freemium): chequeo ANTES de gastar la llamada real de OCR.
+  const ocrCheck = await checkUsageLimit(supabase, orgId, "ocr_call");
+  if (!ocrCheck.allowed) {
+    redirect(`/dashboard/org/${orgId}/documents?error=` + encodeURIComponent(ocrCheck.reason!));
+  }
+
   const result = await extractDocumentData(signed.signedUrl);
 
   if (!result.success) {
@@ -163,6 +189,8 @@ export async function requestDocumentExtraction(orgId: string, documentId: strin
       `/dashboard/org/${orgId}/documents?error=` + encodeURIComponent(result.error)
     );
   }
+
+  await incrementUsage(supabase, orgId, "ocr_call");
 
   const { error } = await supabase.from("pending_document_extractions").upsert({
     document_id: documentId,

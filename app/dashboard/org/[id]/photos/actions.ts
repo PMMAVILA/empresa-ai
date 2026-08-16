@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { generatePhotoEmbedding } from "@/lib/ai/embeddings";
+import { checkUsageLimit, incrementUsage } from "@/lib/freemium/check";
 
 export async function uploadPhoto(orgId: string, formData: FormData) {
   const supabase = await createClient();
@@ -14,6 +15,12 @@ export async function uploadPhoto(orgId: string, formData: FormData) {
       `/dashboard/org/${orgId}/photos?error=` +
         encodeURIComponent("Elegí un archivo")
     );
+  }
+
+  // Paso 23 (Freemium): chequeo ANTES de subir el archivo.
+  const storageCheck = await checkUsageLimit(supabase, orgId, "storage", file.size);
+  if (!storageCheck.allowed) {
+    redirect(`/dashboard/org/${orgId}/photos?error=` + encodeURIComponent(storageCheck.reason!));
   }
 
   const path = `${orgId}/${crypto.randomUUID()}-${file.name}`;
@@ -31,6 +38,7 @@ export async function uploadPhoto(orgId: string, formData: FormData) {
     .insert({
       organization_id: orgId,
       file_path: path,
+      file_size: file.size,
       description: (formData.get("description") as string) || null,
     })
     .select("id")
@@ -42,6 +50,8 @@ export async function uploadPhoto(orgId: string, formData: FormData) {
         encodeURIComponent(error.message)
     );
   }
+
+  await incrementUsage(supabase, orgId, "storage", file.size);
 
   // Paso 16 (búsqueda semántica): best-effort, nunca bloquea la subida.
   if (inserted) {
@@ -84,7 +94,7 @@ export async function deletePhoto(orgId: string, id: string) {
 
   const { data: photo } = await supabase
     .from("photos")
-    .select("file_path")
+    .select("file_path, file_size")
     .eq("id", id)
     .single();
 
@@ -99,6 +109,11 @@ export async function deletePhoto(orgId: string, id: string) {
       `/dashboard/org/${orgId}/photos?error=` +
         encodeURIComponent(error.message)
     );
+  }
+
+  // Paso 23 (Freemium): libera el cupo de almacenamiento — best-effort.
+  if (photo?.file_size) {
+    await incrementUsage(supabase, orgId, "storage", -photo.file_size);
   }
 
   revalidatePath(`/dashboard/org/${orgId}/photos`);

@@ -16,7 +16,8 @@ export type OrgSection =
   | "tasks"
   | "alerts"
   | "reports"
-  | "preferences";
+  | "preferences"
+  | "settings";
 
 const NAV: { key: OrgSection; icon: IconName; label: string; path: string }[] = [
   { key: "nucleo", icon: "core", label: "Núcleo", path: "" },
@@ -35,6 +36,8 @@ const NAV: { key: OrgSection; icon: IconName; label: string; path: string }[] = 
   { key: "alerts", icon: "alert", label: "Alertas", path: "/alerts" },
   { key: "reports", icon: "trend", label: "Reportes", path: "/reports" },
   { key: "preferences", icon: "cog", label: "Preferencias", path: "/preferences" },
+  // Paso 23 (Freemium): plan y uso de la organización.
+  { key: "settings", icon: "layout", label: "Plan", path: "/settings" },
 ];
 
 /**

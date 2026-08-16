@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 22 avanzado (Sistema de memoria)
+## Estado actual: Paso 23 avanzado (Freemium básico)
 
 Completado:
 
@@ -621,6 +621,58 @@ Completado:
       con el contenido real (guardas `if not exists`/`on conflict do
       nothing`, no cambia nada del estado actual, solo lo registra).
 
+- [x] Rediseño visual "Núcleo + Consola" fusionado a `main`: rama
+      aparte (ya reconciliada contra los Pasos 14-22) con un sistema de
+      componentes nuevo — riel de navegación (`OrgShell`), tablero de
+      widgets reordenables (`Board`, drag + teclado, FLIP), asistente
+      en canvas (`Reactor`), y la Consola de voz del chat. El merge fue
+      automático (sin conflictos) porque la rama ya venía preparada
+      para converger. Detalle completo en "Tema visual" más abajo,
+      sección "Sistema visual Núcleo".
+
+- [x] Freemium básico (Paso 23, sección 30 de la spec): la spec dice
+      explícitamente que "los límites exactos deben definirse después
+      de medir costos reales" (Paso 28, pendiente) — así que acá se
+      mide Y se bloquea, pero con números marcados como provisionales
+      en un solo lugar (`lib/freemium/limits.ts`), no definitivos.
+      `organizations.plan` (free/pro/business, default `free`) +
+      `usage_counters` (mensual, por organización: mensajes de IA,
+      llamadas OCR, embeddings, bytes de almacenamiento). Chequeo
+      centralizado (`lib/freemium/check.ts` → `checkUsageLimit`) ANTES
+      de gastar la llamada real, en los 3 puntos donde la app ya
+      consume IA/OCR/storage: el chat (`ai_message`), extracción OCR
+      de documentos (`ocr_call`), y subida de documentos/fotos
+      (`storage`, por tamaño real del archivo — se agregó la columna
+      `file_size`, que no existía). El cupo de miembros se chequea
+      dentro de `add_organization_member` (el mismo punto de control
+      que ya estaba comentado ahí desde el Paso 4, sección "Alta
+      controlada de miembros"). Cambio de plan: no hay pasarela de
+      pago en la spec ni en el código — toggle manual para owner/admin
+      en `/dashboard/org/[id]/settings` (`update_organization_plan`,
+      valida el rol server-side), deja el modelo de datos listo para
+      cuando haya cobro real. Fuera de alcance, documentado: tokens
+      exactos de IA (los proveedores no devuelven conteo, se cuenta
+      "mensajes"), contadores separados para búsquedas/automatizaciones
+      (quedan implícitos en `ai_messages`/`ocr_calls` por ahora),
+      exportaciones (no existe esa función todavía), y las features
+      cualitativas de PRO/BUSINESS que dependen de entidades que no
+      existen (proyectos, campañas, múltiples sucursales — Fase 2/3).
+      Verificado en vivo contra datos reales: las 3 organizaciones
+      reales confirmadas en `plan='free'` por default; se forzó el
+      contador de `ai_messages` de una organización real al límite
+      exacto del plan FREE (50) vía SQL y se confirmó que la misma
+      consulta que hace `checkUsageLimit` calcula el bloqueo
+      correctamente (51 > 50), después revertido a 0; políticas RLS de
+      `usage_counters` confirmadas estructuralmente (lectura/escritura
+      para miembros, borrado solo admin — igual que cualquier tabla de
+      negocio del patrón estándar) y `organizations` sin policy de
+      UPDATE directa (el cambio de plan solo puede pasar por la
+      función controlada). No se pudo probar el flujo completo desde
+      el navegador (no puedo iniciar sesión en la app) — se verificó
+      que la ruta nueva sirve sin errores de build/consola; el usuario
+      tiene pendiente confirmar visualmente el bloqueo real del chat y
+      el cambio de plan desde `/settings`.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -689,7 +741,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 20 | Alertas | 🟡 Parcial (`Paso 20`: financieras — cuentas por pagar vencidas, priorizadas, descarte auditado; faltan inventario/ventas/clientes/documentos/tareas/proyectos/producción) |
 | 21 | Tareas y habilidades | 🟡 Parcial (`Paso 21`: tareas manual/IA/evento + `pg_cron` real para alertas; skills declarativas y tareas programadas con LLM pendientes hasta tener URL pública) |
 | 22 | Memoria | 🟡 Parcial (`Paso 22`: empresarial ya existía, preferencias + conversacional nuevas y en uso real; habilidades pendiente) |
-| 23 | Freemium | ⬜ Pendiente |
+| 23 | Freemium | 🟡 Parcial (`Paso 23`: plan/uso medidos y bloqueados con límites provisionales en los 3 puntos reales de consumo IA/OCR/storage + cupo de miembros; toggle manual de plan sin pasarela de pago; falta probar el flujo completo logueado en el navegador) |
 | 24 | Comunidad | ⬜ Pendiente |
 | 25 | WhatsApp | ⬜ Pendiente |
 | 26 | Pruebas automatizadas | ⬜ Pendiente |
@@ -711,12 +763,13 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 7 | Voz gratis — Edge TTS | ✅ Avanzado |
 | 8 | Edición/borrado de registros de negocio | ✅ Avanzado |
 | 9 | OCR/visión — resiliencia y calidad (failover multi-proveedor, RUC, fixes de extracción) | ✅ Avanzado |
+| 10 | Rediseño visual "Núcleo + Consola" (riel, tablero de widgets, Reactor, Consola de voz) | ✅ Avanzado |
 
-### Conteo total (39 puntos)
+### Conteo total (40 puntos)
 
-- **Avanzados: 27** (Pasos 1–17 y 19 de la spec + las 9 Sub-pasadas)
-- **Parcial: 4** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria — cada uno con su porción hecha, ver detalle en la tabla)
-- **Pendientes: 8** (Pasos 23–30 de la spec)
+- **Avanzados: 28** (Pasos 1–17 y 19 de la spec + las 10 Sub-pasadas)
+- **Parcial: 5** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium — cada uno con su porción hecha, ver detalle en la tabla)
+- **Pendientes: 7** (Pasos 24–30 de la spec)
 
 ## Instalar y correr
 
