@@ -9,6 +9,7 @@ import { createCalendarEvent } from "./calendar";
 import { findDocuments } from "./documents";
 import { findPhotos } from "./photos";
 import { createReport } from "./reports";
+import { checkAlerts } from "./alerts";
 
 export * from "./types";
 
@@ -30,6 +31,7 @@ export const tools: AgentTool[] = [
   findDocuments,
   findPhotos,
   createReport,
+  checkAlerts,
 ];
 
 export function getTool(name: string): AgentTool | undefined {

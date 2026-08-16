@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 19 completo (Reportes con storytelling)
+## Estado actual: Paso 20 avanzado (Alertas inteligentes)
 
 Completado:
 
@@ -521,6 +521,32 @@ Completado:
       tenga sentido reconstruir para una fecha pasada sin filtrar
       pagos por fecha — ya están en el dashboard en tiempo real).
 
+- [x] Alertas inteligentes (Paso 20, parcial): `/dashboard/org/[id]/alerts`
+      + tool del agente `check_alerts` — acotado a alertas
+      **financieras de cuentas por pagar vencidas** (sección 21 de la
+      spec pide 9 tipos; el resto — inventario/ventas/clientes/
+      documentos/tareas/proyectos/producción — queda fuera porque no
+      hay umbral de stock mínimo en `products`, ni entidades de
+      tareas/proyectos/producción todavía). Umbrales de días sin pagar
+      → prioridad: `<15` sin alerta, `15-29` low, `30-59` medium,
+      `60-89` high, `≥90` critical. `lib/alerts/generate.ts` sincroniza
+      contra lo que ya existe (`unique(organization_id, type,
+      related_entity_id)`) en vez de duplicar en cada regeneración —
+      "no enviar demasiadas alertas": crea lo nuevo, escala y
+      **reactiva** lo que subió de prioridad aunque el usuario lo haya
+      descartado, refresca el mensaje de lo que sigue igual sin tocar
+      el descarte, y borra lo que se resolvió (se pagó). El
+      "aprendizaje controlado y auditable" que pide la spec se resuelve
+      hoy con el descarte + la auditoría automática (Paso 9, sin código
+      extra) — nada de ML real todavía, queda documentado como
+      pendiente futuro explícito. Verificado en vivo contra datos
+      reales: una deuda de 177 días generó `critical`, una de 89 días
+      generó `high`, tres de 3-4 días no generaron nada; se probó el
+      constraint único (rechaza duplicados), el no-reapertura de un
+      descarte con la misma prioridad, la reactivación al escalar de
+      prioridad, y se confirmó en `audit_logs` el registro automático
+      de cada cambio.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -586,7 +612,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 17 | Dashboard | ✅ Avanzado (`Paso 17`: KPI cards + gráfico de tendencia, construido con skills de diseño/animación) |
 | 18 | Widgets | 🟡 Parcial (`Paso 18`: inventario + cuentas por cobrar/pagar; faltan alertas/proyecciones/campañas/proyectos/tareas/reportes — dependen de entidades que no existen todavía) |
 | 19 | Reportes | ✅ Avanzado (`Paso 19`: narrativa con storytelling, períodos comparados, tool del agente `create_report`) |
-| 20 | Alertas | ⬜ Pendiente |
+| 20 | Alertas | 🟡 Parcial (`Paso 20`: financieras — cuentas por pagar vencidas, priorizadas, descarte auditado; faltan inventario/ventas/clientes/documentos/tareas/proyectos/producción) |
 | 21 | Tareas y habilidades | ⬜ Pendiente |
 | 22 | Memoria | ⬜ Pendiente |
 | 23 | Freemium | ⬜ Pendiente |
@@ -615,8 +641,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 ### Conteo total (39 puntos)
 
 - **Avanzados: 27** (Pasos 1–17 y 19 de la spec + las 9 Sub-pasadas)
-- **Parcial: 1** (Paso 18, widgets — inventario y cuentas por cobrar/pagar hechos, el resto pendiente)
-- **Pendientes: 11** (Pasos 20–30 de la spec)
+- **Parcial: 2** (Paso 18 widgets — inventario y cuentas por cobrar/pagar hechos; Paso 20 alertas — financieras hechas, el resto pendiente en ambos)
+- **Pendientes: 10** (Pasos 21–30 de la spec)
 
 ## Instalar y correr
 

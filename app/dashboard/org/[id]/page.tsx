@@ -227,6 +227,9 @@ export default async function OrgMembersPage({
         <Link href={`/dashboard/org/${params.id}/reports`} className="underline">
           Reportes
         </Link>
+        <Link href={`/dashboard/org/${params.id}/alerts`} className="underline">
+          Alertas
+        </Link>
         <Link href={`/dashboard/org/${params.id}/documents`} className="underline">
           Documentos
         </Link>
