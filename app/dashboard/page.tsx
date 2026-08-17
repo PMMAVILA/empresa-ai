@@ -14,10 +14,13 @@ export default async function DashboardPage() {
     redirect("/auth/login");
   }
 
-  const { data: rawMemberships } = await supabase
-    .from("organization_members")
-    .select("role, organizations(id, name)")
-    .eq("user_id", user.sub);
+  const [{ data: rawMemberships }, { data: isPlatformAdmin }] = await Promise.all([
+    supabase
+      .from("organization_members")
+      .select("role, organizations(id, name)")
+      .eq("user_id", user.sub),
+    supabase.rpc("am_i_platform_admin"),
+  ]);
 
   // Bug real encontrado en vivo al agregar soft-delete de organizaciones
   // (control maestro, ver README): la fila de organization_members
@@ -26,6 +29,14 @@ export default async function DashboardPage() {
   // organizations ahora exige deleted_at is null. Sin este filtro, el
   // .map() de abajo explotaba con "Cannot read properties of null".
   const memberships = (rawMemberships ?? []).filter((m) => m.organizations);
+
+  // Bug real reportado por el usuario: "Empezar con IA" es a propósito
+  // "solo la primera vez" (ver más abajo), pero el control maestro
+  // termina con membresías por diseño (se une a organizaciones ajenas
+  // para verlas por dentro — Parte A del control maestro) sin que eso
+  // signifique que ya tiene SU propio negocio armado. Para ese perfil,
+  // el onboarding con IA queda siempre disponible.
+  const showAiOnboarding = memberships.length === 0 || !!isPlatformAdmin;
 
   return (
     <>
@@ -55,7 +66,7 @@ export default async function DashboardPage() {
             <span className="label flex-1">Mis organizaciones</span>
           </header>
 
-          {memberships && memberships.length > 0 ? (
+          {memberships.length > 0 ? (
             <div className="rows">
               {memberships.map((m: any) => (
                 <Link
@@ -72,22 +83,25 @@ export default async function DashboardPage() {
               ))}
             </div>
           ) : (
-            <>
-              <p className="relative z-10 py-3 text-sm" style={{ color: "var(--ink-3)" }}>
-                Todavía no tenés ninguna organización.
-              </p>
-              {/* Onboarding conversacional (sección 35 de la spec): "no
-                  obligar al usuario a completar 30 formularios" — esta
-                  es la opción principal, el form manual queda chico
-                  debajo para quien prefiera saltear la charla. */}
-              <Link
-                href="/dashboard/onboarding"
-                className="btn-hud btn-hud-primary relative z-10 w-full no-underline"
-              >
-                <Icon name="bolt" size={15} />
-                Empezar con IA
-              </Link>
-            </>
+            <p className="relative z-10 py-3 text-sm" style={{ color: "var(--ink-3)" }}>
+              Todavía no tenés ninguna organización.
+            </p>
+          )}
+
+          {showAiOnboarding && (
+            // Onboarding conversacional (sección 35 de la spec): "no
+            // obligar al usuario a completar 30 formularios" — esta es
+            // la opción principal, el form manual queda chico debajo
+            // para quien prefiera saltear la charla. Solo la primera
+            // vez para un usuario normal; siempre disponible para el
+            // control maestro (ver arriba).
+            <Link
+              href="/dashboard/onboarding"
+              className="btn-hud btn-hud-primary relative z-10 mt-3 w-full no-underline"
+            >
+              <Icon name="bolt" size={15} />
+              Empezar con IA
+            </Link>
           )}
 
           <details className="relative z-10 mt-4 border-t pt-4">

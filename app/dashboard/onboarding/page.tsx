@@ -14,13 +14,21 @@ export default async function OnboardingPage() {
   }
 
   // Esto es solo para la primera vez — si ya tiene alguna
-  // organización, no tiene sentido volver a pasar por acá.
-  const { count } = await supabase
-    .from("organization_members")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId);
+  // organización, no tiene sentido volver a pasar por acá. Excepción:
+  // el control maestro de plataforma acumula membresías por diseño
+  // (se une a organizaciones ajenas para verlas por dentro), eso no
+  // significa que ya tenga su propio negocio armado — para ese perfil
+  // el onboarding con IA queda siempre disponible (ver también
+  // app/dashboard/page.tsx, mismo criterio).
+  const [{ count }, { data: isPlatformAdmin }] = await Promise.all([
+    supabase
+      .from("organization_members")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId),
+    supabase.rpc("am_i_platform_admin"),
+  ]);
 
-  if ((count ?? 0) > 0) {
+  if ((count ?? 0) > 0 && !isPlatformAdmin) {
     redirect("/dashboard");
   }
 

@@ -1286,6 +1286,34 @@ lista de tags/atributos permitidos y el mismo soporte de imágenes
 luego en producción): la página carga, y guardar una firma real con
 una imagen embebida en base64 funciona y persiste correctamente.
 
+**Tercer bug real, reportado por el usuario en producción, resuelto**:
+el onboarding conversacional con IA repetía en bucle "¿Tenés más de
+un local, o es uno solo?" sin importar la respuesta. Causa: la
+herramienta `create_business` seguía ofrecida en el catálogo SIEMPRE,
+incluso con el negocio ya creado — el modelo (sobre todo cuando el
+proveedor primario falla y entra el failover, visible en los logs)
+terminaba volviendo a llamarla turno tras turno en vez de avanzar a
+`add_location`/`finish_onboarding`. Confirmado en la base: **6
+organizaciones duplicadas** creadas una por turno. Mismo patrón de
+"honestidad en el código" del resto del onboarding: una vez que hay
+un negocio real verificado (`verifiedOrgId`), `create_business` se
+saca del catálogo de herramientas — no alcanza con pedírselo por
+prompt — más una guarda defensiva en la ejecución por si algún
+proveedor la llama igual (nunca crea una segunda organización).
+Las 6 duplicadas se archivaron (soft-delete).
+
+**Cuarto bug real, reportado por el usuario**: el control maestro de
+plataforma no podía usar "Empezar con IA" — ese botón (y la página
+`/dashboard/onboarding`) son a propósito "solo la primera vez" (si ya
+tenés alguna organización, no tiene sentido volver a pasar por el
+onboarding). Pero el control maestro acumula membresías por diseño
+(se une a organizaciones ajenas para verlas por dentro, Parte A del
+control maestro) sin que eso signifique que tenga su propio negocio
+armado. **Corregido**: tanto `/dashboard` como `/dashboard/onboarding`
+consultan `am_i_platform_admin()` y, si es `true`, el onboarding con
+IA queda siempre disponible — el criterio "solo la primera vez" sigue
+intacto para cualquier usuario normal.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,
