@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 24 avanzado (Comunidad empresarial)
+## Estado actual: Paso 25 avanzado (Deploy a Vercel + WhatsApp, pendiente de credenciales reales de Meta)
 
 Completado:
 
@@ -734,6 +734,54 @@ Completado:
       simulando al usuario real, RLS y trigger de `created_by`
       confirmados correctos, dato de prueba borrado después.
 
+- [x] Deploy a Vercel (Paso 25, parte 1): la app ya corre en
+      `https://empresa-ai-app.vercel.app` (proyecto Vercel linkeado al
+      repo de GitHub, deploy automático en cada push a `main`).
+      Verificado en vivo: login/signup/dashboard cargan sin errores,
+      Edge TTS (escribe a `/tmp`, efímero en serverless) funciona
+      igual que en local. `NEXT_PUBLIC_SITE_URL` y `GOOGLE_REDIRECT_URI`
+      actualizadas al dominio real; Redirect URLs de Supabase Auth y
+      el Authorized redirect URI de Google Cloud Console actualizados
+      también. Esto destraba, de paso, el bloqueo de "app sin URL
+      pública" que quedó pendiente desde el Paso 21 (pg_cron con LLM
+      sigue fuera de esta pasada, pero ya no está bloqueado por
+      infraestructura).
+
+- [x] Canal de WhatsApp — infraestructura lista, pendiente de probar
+      en vivo (Paso 25, parte 2, sección 28 de la spec): se descartó
+      una propuesta inicial (VM + framework de terceros no verificado)
+      porque reemplazaba todo el agente/herramientas/memoria/Freemium
+      ya construidos por un bot desconectado de los datos reales de la
+      organización — en cambio, WhatsApp es un canal más de entrada al
+      **mismo** agente (`handleChat`, ahora exportada desde
+      `app/api/org/[id]/chat/route.ts` para reuso). El número
+      conectado pertenece a un **usuario** de una organización (mismo
+      patrón que Google, `user_integrations`), no a la organización en
+      abstracto ni a un cliente externo anónimo: tabla nueva
+      `whatsapp_connections` (`wa_id` único → `user_id` +
+      `organization_id`), RLS `auth.uid() = user_id`. Nuevo
+      `lib/supabase/service.ts` (cliente con `SUPABASE_SERVICE_ROLE_KEY`,
+      primero en el proyecto) porque el webhook no tiene cookies de
+      sesión — la identidad real se valida buscando el `wa_id` antes
+      de tocar cualquier dato, mismo nivel de confianza que una sesión
+      válida. `app/api/whatsapp/webhook/route.ts`: handshake de
+      verificación de Meta, y en cada mensaje real arma el mismo
+      contexto que el chat web (duplicado a propósito, no refactor de
+      esa ruta ya probada — mismo criterio del Paso 22), chequea
+      Freemium (Paso 23), llama `handleChat` tal cual, persiste en
+      `chat_messages`, responde por WhatsApp
+      (`lib/whatsapp.ts` → Graph API de Meta). UI de conexión nueva en
+      `/dashboard/integrations`. Solo texto por ahora (audio/fotos/
+      documentos, que la spec también pide, quedan para una siguiente
+      pasada). **No se pudo probar en vivo todavía**: al crear la app
+      de Meta for Developers, la cuenta de Business del usuario quedó
+      restringida ("prohibited from advertising, including app
+      sharing") — se apeló, con una espera de Meta de ~4 días. El
+      código queda completo y verificado con `tsc`/`get_advisors`, a
+      la espera de credenciales reales (`WHATSAPP_ACCESS_TOKEN`,
+      `WHATSAPP_VERIFY_TOKEN`, número de prueba) para la verificación
+      en vivo de punta a punta.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -804,7 +852,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 22 | Memoria | 🟡 Parcial (`Paso 22`: empresarial ya existía, preferencias + conversacional nuevas y en uso real; habilidades pendiente) |
 | 23 | Freemium | 🟡 Parcial (`Paso 23`: plan/uso medidos y bloqueados con límites provisionales en los 3 puntos reales de consumo IA/OCR/storage + cupo de miembros; toggle manual de plan sin pasarela de pago; falta probar el flujo completo logueado en el navegador) |
 | 24 | Comunidad | 🟡 Parcial (`Paso 24`: preguntas/recomendaciones/experiencias por categoría, separación total de datos privados por construcción, motor de conocimiento en el chat; faltan comunidades con membresía propia, búsqueda semántica y búsqueda externa real) |
-| 25 | WhatsApp | ⬜ Pendiente |
+| 25 | WhatsApp | 🟡 Parcial (`Paso 25`: app desplegada a Vercel, webhook + tabla de conexiones + reuso del agente ya construidos y verificados con tsc/advisors; falta la prueba en vivo de punta a punta, bloqueada por una apelación de cuenta en Meta con ~4 días de espera) |
 | 26 | Pruebas automatizadas | ⬜ Pendiente |
 | 27 | Prueba piloto con negocios reales | ⬜ Pendiente |
 | 28 | Medir uso, costos, errores y retención | ⬜ Pendiente |
@@ -829,8 +877,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 ### Conteo total (40 puntos)
 
 - **Avanzados: 28** (Pasos 1–17 y 19 de la spec + las 10 Sub-pasadas)
-- **Parcial: 6** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad — cada uno con su porción hecha, ver detalle en la tabla)
-- **Pendientes: 6** (Pasos 25–30 de la spec)
+- **Parcial: 7** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 25 WhatsApp — cada uno con su porción hecha, ver detalle en la tabla)
+- **Pendientes: 5** (Pasos 26–30 de la spec)
 
 ## Instalar y correr
 

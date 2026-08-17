@@ -96,8 +96,8 @@ function sanitizeForConfirmation(value: unknown): unknown {
   return value;
 }
 
-type TableData = { columns: string[]; rows: Record<string, unknown>[] };
-type ChatResult = { reply: string; table?: TableData | null };
+export type TableData = { columns: string[]; rows: Record<string, unknown>[] };
+export type ChatResult = { reply: string; table?: TableData | null };
 
 // El chat solo podía mostrar texto plano — cuando el usuario pedía
 // "dame el detalle en un cuadro" no había forma real de hacerlo, y el
@@ -148,7 +148,10 @@ function safeReply(text: string | undefined | null, fallback: string): string {
 // persistir el mensaje + la respuesta en chat_messages en un único
 // lugar, después de decidir la respuesta final, sin duplicar ninguna
 // de las guardas de abajo.
-async function handleChat(
+// Exportada para reuso desde app/api/whatsapp/webhook/route.ts (Paso
+// 25) — mismo agente, mismo catálogo de herramientas, solo cambia el
+// canal de entrada.
+export async function handleChat(
   supabase: SupabaseClient,
   orgId: string,
   userId: string,

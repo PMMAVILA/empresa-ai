@@ -53,6 +53,55 @@ const SIGNATURE_SANITIZE_CONFIG = {
   ADD_DATA_URI_TAGS: ["img"],
 };
 
+// Paso 25 (WhatsApp): un usuario vincula su propio número (formato de
+// Meta, sin "+" ni espacios, ej. "51999999999") a UNA organización —
+// mismo patrón que Google (user_integrations), pero acá hace falta
+// también organization_id porque el mensaje entrante va directo a
+// handleChat con esa organización como contexto.
+export async function connectWhatsApp(formData: FormData) {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub as string | undefined;
+  if (!userId) {
+    redirect("/auth/login");
+  }
+
+  const orgId = (formData.get("organization_id") as string) || "";
+  const waId = ((formData.get("wa_id") as string) || "").replace(/[^0-9]/g, "");
+  const phoneNumberId = (formData.get("phone_number_id") as string) || "";
+
+  if (!orgId || !waId || !phoneNumberId) {
+    redirect(
+      "/dashboard/integrations?error=" +
+        encodeURIComponent("Completá tu número de WhatsApp y el Phone Number ID")
+    );
+  }
+
+  const { error } = await supabase.from("whatsapp_connections").upsert(
+    { user_id: userId, organization_id: orgId, wa_id: waId, phone_number_id: phoneNumberId },
+    { onConflict: "wa_id" }
+  );
+
+  if (error) {
+    redirect("/dashboard/integrations?error=" + encodeURIComponent(error.message));
+  }
+
+  revalidatePath("/dashboard/integrations");
+}
+
+export async function disconnectWhatsApp() {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub as string | undefined;
+  if (!userId) {
+    redirect("/auth/login");
+  }
+
+  await supabase.from("whatsapp_connections").delete().eq("user_id", userId);
+
+  revalidatePath("/dashboard/integrations");
+}
+
 export async function disconnectGoogle() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
