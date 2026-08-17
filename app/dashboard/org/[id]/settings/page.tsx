@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { updateOrgPlan } from "./actions";
+import { updateOrgPlan, deleteOrganization } from "./actions";
+import { DeleteButton } from "@/components/DeleteButton";
 import { PLAN_LIMITS, PLAN_LABELS, type Plan } from "@/lib/freemium/limits";
 
 function formatBytes(bytes: number): string {
@@ -146,6 +147,22 @@ export default async function SettingsPage(
           <p className="text-xs text-gray-500 text-center">
             Solo owner/admin puede cambiar el plan de la organización.
           </p>
+        )}
+
+        {isAdmin && (
+          <div className="border border-red-300 rounded-lg p-4 flex flex-col gap-2">
+            <h2 className="text-xs text-red-600 font-semibold">Zona de peligro</h2>
+            <p className="text-xs text-gray-500">
+              Elimina la organización — no se pierde información (queda archivada,
+              no borrada), pero deja de aparecer para todo el equipo. Solo un
+              control maestro de la plataforma puede restaurarla.
+            </p>
+            <DeleteButton
+              action={deleteOrganization.bind(null, params.id)}
+              confirmText={`¿Eliminar "${org.name}"? Deja de aparecer para todo el equipo — no se pierde información, pero solo un control maestro de la plataforma puede restaurarla.`}
+              label="Eliminar organización"
+            />
+          </div>
         )}
       </div>
     </main>

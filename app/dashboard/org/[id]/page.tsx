@@ -5,8 +5,9 @@ import Board, { type BoardItem } from "@/components/Board";
 import { TrendChart } from "@/components/TrendChart";
 import { Icon } from "@/components/Icon";
 import { PageHead, ErrorBanner } from "@/components/Page";
+import { DeleteButton } from "@/components/DeleteButton";
 import { money, monedaComun } from "@/lib/money";
-import { addMember } from "./actions";
+import { addMember, removeMember, leaveAsAdmin } from "./actions";
 
 const ROLES = ["admin", "manager", "accountant", "employee", "viewer"];
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -65,11 +66,22 @@ export default async function NucleoPage(
       .eq("organization_id", params.id),
   ]);
 
+  // Si quien mira es control maestro y está en el equipo (se unió
+  // desde /admin como viewer transparente), se le ofrece "Salir".
+  const { data: isPlatformAdmin } = await supabase.rpc("am_i_platform_admin");
+  const isAdminVisiting =
+    !!isPlatformAdmin && (members ?? []).some((m: any) => m.user_id === user.sub);
+
   const tx = (allTx ?? []) as any[];
   const moneda = monedaComun(tx);
   const fmt = (n: number) => money(n, moneda);
   const isAdmin = (members ?? []).some(
     (m: any) => m.user_id === user.sub && ["owner", "admin"].includes(m.role)
+  );
+  // Pedido explícito del usuario: dueño/a y manager pueden sacar
+  // gente de su propio equipo (no cualquier "admin").
+  const canRemoveMembers = (members ?? []).some(
+    (m: any) => m.user_id === user.sub && ["owner", "manager"].includes(m.role)
   );
 
   const now = new Date();
@@ -284,6 +296,14 @@ export default async function NucleoPage(
                   </div>
                 </div>
                 <div className="row-v cool">{m.role}</div>
+                {canRemoveMembers && (
+                  <DeleteButton
+                    action={removeMember.bind(null, params.id, m.user_id)}
+                    confirmText={`¿Sacar a ${m.profiles?.full_name || m.profiles?.email || "esta persona"} del equipo?`}
+                    label="Sacar"
+                    compact
+                  />
+                )}
               </div>
             ))}
           </div>
@@ -315,6 +335,14 @@ export default async function NucleoPage(
               <button type="submit" className="btn-hud btn-hud-primary">
                 <Icon name="users" size={15} />
                 Agregar
+              </button>
+            </form>
+          )}
+
+          {isAdminVisiting && (
+            <form action={leaveAsAdmin.bind(null, params.id)} className="mt-4 border-t pt-4">
+              <button type="submit" className="btn-hud w-full">
+                Salir (estaba viendo por dentro como control maestro)
               </button>
             </form>
           )}

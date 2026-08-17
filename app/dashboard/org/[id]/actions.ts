@@ -23,3 +23,42 @@ export async function addMember(orgId: string, formData: FormData) {
 
   revalidatePath(`/dashboard/org/${orgId}`);
 }
+
+// Contraparte de "Ver por dentro" en /admin: el control maestro sale
+// de la organización a la que se unió como viewer transparente.
+export async function leaveAsAdmin(orgId: string) {
+  const supabase = await createClient();
+
+  const { error } = await supabase.rpc("admin_leave_organization", { org_id: orgId });
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}?error=` + encodeURIComponent(error.message)
+    );
+  }
+
+  redirect("/admin");
+}
+
+// Pedido explícito del usuario: dueño/a y manager (no cualquier
+// "admin") pueden sacar gente de su propio equipo. La función
+// remove_organization_member valida el rol server-side (y también
+// deja pasar a un control maestro de plataforma) y nunca deja sacar
+// al último owner — mismo criterio de defensa en profundidad que
+// add_organization_member de arriba.
+export async function removeMember(orgId: string, memberUserId: string) {
+  const supabase = await createClient();
+
+  const { error } = await supabase.rpc("remove_organization_member", {
+    org_id: orgId,
+    member_user_id: memberUserId,
+  });
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}?error=` + encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}`);
+}

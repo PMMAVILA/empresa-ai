@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Onboarding conversacional guiado por IA (sección 35)
+## Estado actual: Control maestro de plataforma (super-admin)
 
 Completado:
 
@@ -948,6 +948,71 @@ Completado:
       "Personalización automática del HUD") — acá solo se captura el
       dato, listo para usarse ahí.
 
+- [x] Control maestro de plataforma (pedido explícito del usuario,
+      Parte A — fuera del orden de la sección 49, priorizado a pedido).
+      No existía ningún concepto de admin de plataforma — todo el
+      sistema de roles era dentro de una organización. Diseño:
+      - `platform_admins(user_id)` — RLS activada, a propósito **sin
+        ninguna policy** (deny-by-default, ni el propio admin la lee
+        vía cliente normal). Único alta posible: INSERT manual por SQL
+        directo — **el perfil no se puede auto-otorgar desde la app**.
+      - `am_i_platform_admin()` — única función expuesta sobre esa
+        tabla, solo informa sobre uno mismo (nunca filtra quién más es
+        admin), gatea `/admin` vía `lib/admin.ts` (`requirePlatformAdmin`,
+        mismo patrón que `requireOrg`).
+      - **Soft-delete de organizaciones** (`organizations.deleted_at`)
+        en vez de `DELETE` real — evita de raíz el bug ya documentado
+        de "borrar organización rompe auditoría" (el `on delete cascade`
+        de `organization_members` dejaba el propio `audit_logs` de ese
+        borrado ilegible para siempre). Con soft-delete la fila nunca
+        desaparece, el cascade nunca dispara, y de paso respeta "no
+        perder información" (sección 47). Solo un cambio en la policy
+        SELECT de `organizations` (`... and deleted_at is null`) alcanzó
+        para que una organización borrada deje de aparecer en absolutamente
+        todas las pantallas normales, sin tocar ningún otro query del
+        proyecto. `soft_delete_organization` (owner/admin de esa
+        organización, o control maestro) / `restore_organization` (solo
+        control maestro).
+      - **"Ver datos de los clientes"**: el control maestro se une como
+        **miembro real y transparente** (`admin_join_organization`, rol
+        `viewer`, pasa por los triggers estándar, visible en el widget
+        Equipo de esa organización como cualquier alta real) — nunca un
+        visor aparte que bypasee RLS para leer datos crudos. Con
+        `admin_leave_organization` para salir (botón "Salir" en Núcleo,
+        visible solo si quien mira es control maestro y está en el
+        equipo).
+      - `remove_organization_member`: pedido explícito del usuario —
+        owner/manager de esa organización (no cualquier "admin"), o
+        control maestro. Guarda contra sacar al último `owner` (evita
+        organizaciones huérfanas) — verificado en vivo, falla con
+        `cannot remove the last owner`.
+      - `update_organization_plan` extendida (`or is_platform_admin()`)
+        para que el control maestro también pueda cambiar el plan
+        contratado de cualquier organización.
+      - Panel `/admin` (lista todas las organizaciones, incluidas las
+        borradas) y `/admin/org/[id]` (plan, equipo con "Sacar", borrar/
+        restaurar) — fuera de `/dashboard`, gateado por
+        `requirePlatformAdmin`. Zona de peligro añadida también a
+        `/dashboard/org/[id]/settings` (el propio owner puede borrar su
+        organización) y botón "Sacar" en el widget Equipo del Núcleo
+        (owner/manager).
+      Verificado en vivo de punta a punta con datos reales (sembrado
+      `platform_admins` con el email real de la sesión): `tsc`/advisors
+      limpios; unirse a una organización de prueba como viewer transparente
+      (confirmado en el widget Equipo) y salir; borrar una organización de
+      prueba y confirmar que desaparece para su dueño **pero el audit_log
+      de ese mismo borrado sigue 100% legible** (el bug documentado NO se
+      reproduce) — restaurada después; `remove_organization_member`
+      probado con los 3 roles reales de la sesión: manager saca a un
+      employee (funciona), employee intenta sacar a alguien (`not
+      authorized`), owner intenta sacar al único owner (`cannot remove
+      the last owner`); `am_i_platform_admin()` confirmado `true`/`false`
+      para el usuario correcto en cada caso. **Fuera de esta pasada,
+      documentado como Parte B**: matriz de "vistas aprobadas por rol"
+      por organización (tabla `org_view_permissions`, editor con
+      checkboxes, aplicación en `OrgShell.tsx`) — subsistema propio,
+      se planea aparte cuando se retome.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -967,12 +1032,13 @@ propio plan aprobado):
   aparecen en los formularios de producto/transacción)
 - Vincular automáticamente egresos con movimientos de inventario
   (decisión de lógica de negocio pendiente)
-- Edición de rol / expulsión de miembros / invitación a no-registrados
-  / reseteo de contraseña / OAuth social (refinamientos posteriores)
-- Bug latente encontrado de paso, no arreglado: el trigger de
-  auditoría de `organizations` rompe si algún día se agrega "borrar
-  organización" (no existe esa función hoy, así que no importa
-  todavía).
+- Edición de rol / invitación a no-registrados / reseteo de contraseña
+  / OAuth social (refinamientos posteriores). Expulsión de miembros y
+  borrado/restauración de organizaciones ya se resolvieron (ver
+  "Control maestro de plataforma" arriba) — el bug latente del trigger
+  de auditoría al borrar una organización quedó sorteado de raíz con
+  soft-delete, nunca llegó a arreglarse el trigger en sí porque dejó
+  de hacer falta.
 - Todo lo demás: reportes, alertas, tareas, memoria, Freemium,
   comunidad, WhatsApp, y el resto de los widgets de la sección 11
   (alertas, proyecciones, campañas, proyectos, tareas, reportes —

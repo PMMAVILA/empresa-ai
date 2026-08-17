@@ -27,3 +27,24 @@ export async function updateOrgPlan(orgId: string, formData: FormData) {
 
   revalidatePath(`/dashboard/org/${orgId}/settings`);
 }
+
+// Control maestro (ver README): soft-delete, nunca borrado real —
+// evita el bug ya documentado de "borrar organización rompe
+// auditoría". La función soft_delete_organization valida server-side
+// que quien llama sea owner/admin de esa organización (o control
+// maestro), mismo criterio que updateOrgPlan de arriba.
+export async function deleteOrganization(orgId: string) {
+  const supabase = await createClient();
+
+  const { error } = await supabase.rpc("soft_delete_organization", {
+    org_id: orgId,
+  });
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/settings?error=` + encodeURIComponent(error.message)
+    );
+  }
+
+  redirect("/dashboard");
+}
