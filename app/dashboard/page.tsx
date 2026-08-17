@@ -64,28 +64,44 @@ export default async function DashboardPage() {
               ))}
             </div>
           ) : (
-            <p className="relative z-10 py-3 text-sm" style={{ color: "var(--ink-3)" }}>
-              Todavía no tenés ninguna. Creá la primera acá abajo.
-            </p>
+            <>
+              <p className="relative z-10 py-3 text-sm" style={{ color: "var(--ink-3)" }}>
+                Todavía no tenés ninguna organización.
+              </p>
+              {/* Onboarding conversacional (sección 35 de la spec): "no
+                  obligar al usuario a completar 30 formularios" — esta
+                  es la opción principal, el form manual queda chico
+                  debajo para quien prefiera saltear la charla. */}
+              <Link
+                href="/dashboard/onboarding"
+                className="btn-hud btn-hud-primary relative z-10 w-full no-underline"
+              >
+                <Icon name="bolt" size={15} />
+                Empezar con IA
+              </Link>
+            </>
           )}
 
-          <form action={createOrganization} className="mt-4 flex flex-col gap-2 border-t pt-4">
-            <label className="label" htmlFor="org-name">
-              Nueva organización
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="org-name"
-                name="name"
-                placeholder="Nombre de la organización"
-                required
-                className="min-h-[44px] flex-1 text-sm"
-              />
-              <button type="submit" className="btn-hud btn-hud-primary">
-                Crear
-              </button>
-            </div>
-          </form>
+          <details className="relative z-10 mt-4 border-t pt-4">
+            <summary className="label cursor-pointer">O creála manualmente</summary>
+            <form action={createOrganization} className="mt-3 flex flex-col gap-2">
+              <label className="label" htmlFor="org-name">
+                Nueva organización
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="org-name"
+                  name="name"
+                  placeholder="Nombre de la organización"
+                  required
+                  className="min-h-[44px] flex-1 text-sm"
+                />
+                <button type="submit" className="btn-hud btn-hud-primary">
+                  Crear
+                </button>
+              </div>
+            </form>
+          </details>
         </section>
 
         <Link

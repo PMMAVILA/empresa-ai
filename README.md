@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 27 avanzado (Piloto real: Amaranta Perfumería)
+## Estado actual: Onboarding conversacional guiado por IA (sección 35)
 
 Completado:
 
@@ -880,6 +880,73 @@ Completado:
       restantes del equipo (dueño/a ya está como owner) — cada una
       necesita crear su cuenta primero, mismo requisito que siempre
       tuvo `add_organization_member`.
+
+- [x] Onboarding conversacional guiado por IA (sección 35 de la
+      spec, a pedido del usuario): antes, cualquier login terminaba en
+      `/dashboard` con un formulario plano de un solo campo para crear
+      la organización. Ahora, si el usuario no tiene ninguna, ve un
+      botón "Empezar con IA" que abre `/dashboard/onboarding` — la
+      misma experiencia visual de la Consola (Reactor, vúmetro, dock
+      de voz), pero conversando para armar el negocio en vez de hablar
+      de datos que todavía no existen. El formulario manual queda
+      como alternativa chica ("O creála manualmente"), sin eliminarse.
+      **Hallazgo real de paso**: `profiles.full_name` existía desde el
+      Paso 3 pero nunca se completaba en ningún lado (el signup no
+      manda `full_name` en el metadata) — quedaba `null` siempre. Este
+      es el primer flujo del proyecto que lo pregunta y lo guarda de
+      verdad.
+      - `app/api/onboarding/chat/route.ts` (nuevo, sin `[id]` en la
+        URL): no reusa `/api/org/[id]/chat` — ese endpoint y
+        `AgentContext` exigen `organizationId` obligatorio, y acá
+        todavía no existe ninguno. Catálogo propio de 4 tools chicas
+        (`ask_user`, `create_business`, `add_location`,
+        `finish_onboarding`), ejecutadas directo en la ruta, sin tocar
+        `AgentContext` ni aflojarlo para el resto del proyecto.
+        Historial de la conversación viaja en el body (no se persiste
+        en `chat_messages`: esa tabla exige `organization_id not
+        null`, y no vale la pena una tabla nueva para una charla corta
+        de una sola vez).
+      - `organizations.business_type`/`focus` (nuevas, nullable) —
+        texto libre a propósito, los ejemplos de la spec (Restaurante/
+        Granja/Tienda) son solo ejemplos, no una lista cerrada.
+      - **Bug real encontrado y corregido en vivo**: `organizations`
+        no tiene ninguna policy de UPDATE directa (a propósito, desde
+        el Paso 23 — solo `update_organization_plan` puede tocarla).
+        El primer intento de guardar `business_type`/`focus` con un
+        `.update()` directo quedaba bloqueado en silencio por RLS (0
+        filas afectadas, sin error) — se corrigió con
+        `update_organization_profile`, una función controlada nueva,
+        mismo patrón que `update_organization_plan`.
+      - **Segundo bug real de confianza encontrado y corregido en
+        vivo**: cuando `add_location` no estaba disponible para el
+        modelo (organización todavía no verificada), no tenía ninguna
+        herramienta correcta para decir "no puedo hacer eso todavía" —
+        terminó respondiendo en texto libre **confirmando una sede que
+        nunca se guardó** (mismo tipo de bug ya corregido varias veces
+        en el chat real). Se corrigió ofreciendo `add_location`/
+        `finish_onboarding` siempre, pero devolviendo una respuesta
+        honesta desde el código (no desde el prompt) cuando todavía no
+        hay una organización real verificada.
+      - Verificación de identidad: `add_location` nunca confía en el
+        `orgId` que manda el cliente — antes de tocar nada, chequea
+        en el servidor que el usuario autenticado sea realmente
+        miembro de esa organización (mismo chequeo que `assertRole`
+        hace en el resto del proyecto). Probado en vivo con un `orgId`
+        falso: la herramienta queda indisponible y la respuesta es
+        honesta, no inventa una confirmación.
+      Verificado en vivo de punta a punta, dos veces: conversación
+      real completa (nombre del dueño → negocio → tipo → foco → sede →
+      cierre), confirmando en la base que `organizations.business_type/
+      focus`, `profiles.full_name` y `locations` quedaban escritos
+      correctamente, y `done:true` con el `orgId` real al final.
+      Datos de prueba borrados después (encontrando de paso el bug
+      latente ya documentado de la auditoría de `organizations` al
+      borrar — sorteado a mano para esta limpieza puntual, sigue sin
+      arreglarse de fondo, no hay feature de "borrar organización"
+      todavía). **Fuera de esta pasada, documentado**: personalización
+      de widgets del tablero según `business_type`/`focus` (sección 36,
+      "Personalización automática del HUD") — acá solo se captura el
+      dato, listo para usarse ahí.
 
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
