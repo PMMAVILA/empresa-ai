@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import {
   uploadDocument,
   updateDocument,
@@ -30,11 +31,7 @@ export default async function DocumentsPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+  const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: documents } = await supabase
     .from("documents")
@@ -121,342 +118,342 @@ export default async function DocumentsPage(
     .filter((d): d is (typeof documentsWithUrls)[number] => !!d);
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href={`/dashboard/org/${params.id}`} className="text-xs underline text-gray-500">
-          ← Organización
-        </Link>
-        <h1 className="text-xl font-semibold">Documentos</h1>
-      </div>
+    <OrgShell orgId={params.id} orgName={org.name} section="documents" email={user.email}>
+      <PageHead title="DOCUMENTOS" description="Facturas, boletas y contratos — con OCR y búsqueda por significado." />
+      <ErrorBanner message={searchParams.error} />
 
-      <form method="GET" className="w-full max-w-md flex gap-1">
+      <form method="GET" className="relative z-10 mb-4 flex gap-2">
         <input
           name="q"
           defaultValue={searchParams.q ?? ""}
           placeholder="Buscar por significado (ej. insumos agrícolas)..."
-          className="border rounded px-3 py-2 text-sm flex-1"
+          className="min-h-[44px] flex-1 text-sm"
         />
-        <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
+        <button type="submit" className="btn-hud">
           Buscar
         </button>
       </form>
 
       {searchError && (
-        <p className="text-xs text-gray-500 max-w-md text-center">{searchError}</p>
-      )}
-
-      {searchedDocs && searchedDocs.length > 0 && (
-        <div className="w-full max-w-md flex flex-col gap-2">
-          <p className="text-xs text-gray-500">Resultados de tu búsqueda:</p>
-          <ul className="flex flex-col gap-2">
-            {searchedDocs.map((d) => (
-              <li key={d.id} className="border border-black rounded px-3 py-2 text-sm">
-                <span className="font-medium">{d.document_type || "Documento"}</span>
-                <p className="text-gray-500 text-xs">
-                  {d.provider && <>{d.provider} · </>}
-                  {d.document_number && <>N° {d.document_number} · </>}
-                  {d.total != null && (
-                    <>
-                      {d.currency ?? ""} {d.total}
-                    </>
-                  )}
-                </p>
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-gray-400 border-b pb-2">Todos los documentos:</p>
-        </div>
+        <p className="relative z-10 mb-4 text-xs" style={{ color: "var(--ink-3)" }}>
+          {searchError}
+        </p>
       )}
       {searchParams.q && (!searchedDocs || searchedDocs.length === 0) && !searchError && (
-        <p className="text-xs text-gray-500 max-w-md text-center">
+        <p className="relative z-10 mb-4 text-xs" style={{ color: "var(--ink-3)" }}>
           Sin resultados para tu búsqueda — mostrando todos los documentos.
         </p>
       )}
 
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">
-          {searchParams.error}
-        </p>
+      {searchedDocs && searchedDocs.length > 0 && (
+        <Panel title="Resultados de tu búsqueda" icon="file" className="mb-4">
+          <div className="rows">
+            {searchedDocs.map((d) => (
+              <div key={d.id} className="row">
+                <div className="row-main">
+                  <div className="row-t">{d.document_type || "Documento"}</div>
+                  <div className="row-s">
+                    {d.provider && <>{d.provider} · </>}
+                    {d.document_number && <>N° {d.document_number} · </>}
+                    {d.total != null && (
+                      <>
+                        {d.currency ?? ""} {d.total}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
       )}
 
       {dupDoc && dupCandidates.length > 0 && (
-        <div className="w-full max-w-md border border-amber-400 bg-amber-50 rounded p-3 flex flex-col gap-2 text-sm">
-          <p className="font-medium">Posible duplicado encontrado</p>
-          <p className="text-gray-600">
-            {dupDoc.document_number && <>Factura: {dupDoc.document_number}<br /></>}
-            Proveedor: {dupDoc.provider}
-            <br />
-            Monto: {dupDoc.currency ?? ""} {dupDoc.total}
-          </p>
-          {dupCandidates.map((c) => (
-            <div key={c.id} className="border-t pt-2 flex flex-col gap-1">
-              <p className="text-gray-600">
-                Ya existe un movimiento similar: {c.transaction_date} ·{" "}
-                {c.total}
-                {c.description && ` · ${c.description}`}
-              </p>
-              <form action={associateDocumentWithTransaction.bind(null, params.id, dupDoc.id, c.id)}>
-                <button type="submit" className="bg-black text-white rounded px-2 py-1 text-xs">
-                  Asociar documento
+        <Panel title="Posible duplicado encontrado" icon="alert" className="mb-4">
+          <div className="relative z-10 flex flex-col gap-2 text-sm">
+            <p className="row-s">
+              {dupDoc.document_number && (
+                <>
+                  Factura: {dupDoc.document_number}
+                  <br />
+                </>
+              )}
+              Proveedor: {dupDoc.provider}
+              <br />
+              Monto: {dupDoc.currency ?? ""} {dupDoc.total}
+            </p>
+            {dupCandidates.map((c) => (
+              <div key={c.id} className="row flex-col items-stretch !gap-2">
+                <p className="row-s">
+                  Ya existe un movimiento similar: {c.transaction_date} · {c.total}
+                  {c.description && ` · ${c.description}`}
+                </p>
+                <form action={associateDocumentWithTransaction.bind(null, params.id, dupDoc.id, c.id)}>
+                  <button type="submit" className="btn-hud btn-hud-primary">
+                    Asociar documento
+                  </button>
+                </form>
+              </div>
+            ))}
+            <div className="flex gap-2 border-t pt-2">
+              <form action={createTransactionFromDocument.bind(null, params.id, dupDoc.id)}>
+                <button type="submit" className="btn-hud">
+                  Crear nuevo movimiento
+                </button>
+              </form>
+              <form action={dismissPossibleDuplicate.bind(null, params.id)}>
+                <button type="submit" className="btn-hud">
+                  Revisar
                 </button>
               </form>
             </div>
-          ))}
-          <div className="flex gap-2 border-t pt-2">
-            <form action={createTransactionFromDocument.bind(null, params.id, dupDoc.id)}>
-              <button type="submit" className="border rounded px-2 py-1 text-xs">
-                Crear nuevo movimiento
-              </button>
-            </form>
-            <form action={dismissPossibleDuplicate.bind(null, params.id)}>
-              <button type="submit" className="border rounded px-2 py-1 text-xs">
-                Revisar
-              </button>
-            </form>
           </div>
-        </div>
+        </Panel>
       )}
 
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <ul className="flex flex-col gap-2">
-          {documentsWithUrls.map((d) => (
-            <li key={d.id} className="border rounded px-3 py-2 text-sm">
-              {d.signedUrl ? (
-                <a href={d.signedUrl} target="_blank" className="underline font-medium">
-                  {d.document_type || "Documento"}
-                </a>
-              ) : (
-                <span className="font-medium">{d.document_type || "Documento"}</span>
-              )}
-              {d.linked_entity_id && (
-                <p className="text-gray-500">
-                  Vinculado a{" "}
-                  <Link
-                    href={`/dashboard/org/${params.id}/transactions/${d.linked_entity_id}`}
-                    className="underline"
-                  >
-                    una transacción
-                  </Link>
-                </p>
-              )}
-              {d.notes && <p className="text-gray-500">{d.notes}</p>}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title={`${documentsWithUrls.length} documentos`} icon="file">
+          {documentsWithUrls.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              {documentsWithUrls.map((d) => (
+                <div key={d.id} className="row flex-col items-stretch !gap-2">
+                  <div>
+                    {d.signedUrl ? (
+                      <a href={d.signedUrl} target="_blank" className="row-t underline">
+                        {d.document_type || "Documento"}
+                      </a>
+                    ) : (
+                      <span className="row-t">{d.document_type || "Documento"}</span>
+                    )}
+                    {d.linked_entity_id && (
+                      <p className="row-s">
+                        Vinculado a{" "}
+                        <Link
+                          href={`/dashboard/org/${params.id}/transactions/${d.linked_entity_id}`}
+                          className="underline"
+                        >
+                          una transacción
+                        </Link>
+                      </p>
+                    )}
+                    {d.notes && <p className="row-s">{d.notes}</p>}
 
-              {d.document_number || d.total ? (
-                <p className="text-gray-500 text-xs mt-1">
-                  {d.provider && <>{d.provider}{d.provider_tax_id && ` (${d.provider_tax_id})`} · </>}
-                  {d.document_number && <>N° {d.document_number} · </>}
-                  {d.total != null && (
-                    <>
-                      {d.currency ?? ""} {d.total}
-                    </>
-                  )}
-                  {d.issue_date && (
-                    <>
-                      {" "}
-                      · {d.issue_date}
-                      {d.issue_time && ` ${d.issue_time}`}
-                    </>
-                  )}
-                </p>
-              ) : null}
-              {d.provider && !d.pending && (
-                <form action={createSupplierFromDocument.bind(null, params.id, d.id)}>
-                  <button type="submit" className="text-xs underline text-gray-500">
-                    Registrar "{d.provider}" como proveedor
-                  </button>
-                </form>
-              )}
-
-              {d.pending ? (
-                <form
-                  action={confirmDocumentExtraction.bind(null, params.id, d.id)}
-                  className="flex flex-col gap-1 border rounded p-2 mt-2 bg-gray-50"
-                >
-                  <p className="text-xs text-gray-500">
-                    Datos leídos automáticamente — revisá y confirmá antes de guardar
-                    {d.pending.confidence_score != null &&
-                      ` (confianza ${Math.round(d.pending.confidence_score * 100)}%)`}
-                    :
-                  </p>
-                  <input type="hidden" name="extracted_data" value={JSON.stringify(d.pending.extracted)} />
-                  <input type="hidden" name="confidence_score" value={d.pending.confidence_score ?? ""} />
-                  <select
-                    name="document_type"
-                    defaultValue={d.pending.extracted.document_type ?? ""}
-                    className="border rounded px-2 py-1 text-xs"
-                  >
-                    <option value="">-- tipo --</option>
-                    <option value="invoice">Factura</option>
-                    <option value="receipt">Boleta/Recibo</option>
-                    <option value="contract">Contrato</option>
-                    <option value="other">Otro</option>
-                  </select>
-                  <div className="flex gap-1">
-                    <input
-                      name="provider"
-                      placeholder="Proveedor"
-                      defaultValue={d.pending.extracted.provider ?? ""}
-                      className="border rounded px-2 py-1 text-xs flex-1"
-                    />
-                    <input
-                      name="provider_tax_id"
-                      placeholder="RUC/DNI proveedor"
-                      defaultValue={d.pending.extracted.provider_tax_id ?? ""}
-                      className="border rounded px-2 py-1 text-xs w-28"
-                    />
-                  </div>
-                  {(d.pending.extracted.provider_phone ||
-                    d.pending.extracted.provider_email ||
-                    d.pending.extracted.provider_address) && (
-                    <p className="text-xs text-gray-500">
-                      Contacto del proveedor leído: {[
-                        d.pending.extracted.provider_phone,
-                        d.pending.extracted.provider_email,
-                        d.pending.extracted.provider_address,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}{" "}
-                      — se usa al registrarlo como proveedor.
-                    </p>
-                  )}
-                  <input
-                    name="document_number"
-                    placeholder="N° comprobante"
-                    defaultValue={d.pending.extracted.document_number ?? ""}
-                    className="border rounded px-2 py-1 text-xs"
-                  />
-                  <div className="flex gap-1">
-                    <input
-                      name="issue_date"
-                      type="date"
-                      defaultValue={d.pending.extracted.issue_date ?? ""}
-                      className="border rounded px-2 py-1 text-xs flex-1"
-                    />
-                    <input
-                      name="issue_time"
-                      type="time"
-                      defaultValue={d.pending.extracted.issue_time ?? ""}
-                      className="border rounded px-2 py-1 text-xs w-24"
-                    />
-                    <input
-                      name="due_date"
-                      type="date"
-                      defaultValue={d.pending.extracted.due_date ?? ""}
-                      className="border rounded px-2 py-1 text-xs flex-1"
-                    />
-                  </div>
-                  <div className="flex gap-1">
-                    <input
-                      name="currency"
-                      placeholder="Moneda"
-                      defaultValue={d.pending.extracted.currency ?? ""}
-                      className="border rounded px-2 py-1 text-xs w-20"
-                    />
-                    <input
-                      name="total"
-                      type="number"
-                      step="0.01"
-                      placeholder="Total"
-                      defaultValue={d.pending.extracted.total ?? ""}
-                      className="border rounded px-2 py-1 text-xs flex-1"
-                    />
-                  </div>
-                  {d.pending.extracted.items?.length > 0 && (
-                    <div className="text-xs border-t pt-1 mt-1">
-                      <p className="text-gray-500">Ítems leídos (revisá contra el documento):</p>
-                      <ul className="flex flex-col gap-0.5">
-                        {d.pending.extracted.items.map(
-                          (
-                            it: { description: string; quantity: number | null; unit_price: number | null; subtotal: number | null },
-                            i: number
-                          ) => (
-                            <li key={i} className="flex justify-between gap-2">
-                              <span>
-                                {it.description}
-                                {it.quantity != null && ` × ${it.quantity}`}
-                              </span>
-                              <span>{it.subtotal ?? it.unit_price ?? ""}</span>
-                            </li>
-                          )
+                    {d.document_number || d.total ? (
+                      <p className="row-s mt-1">
+                        {d.provider && <>{d.provider}{d.provider_tax_id && ` (${d.provider_tax_id})`} · </>}
+                        {d.document_number && <>N° {d.document_number} · </>}
+                        {d.total != null && (
+                          <>
+                            {d.currency ?? ""} {d.total}
+                          </>
                         )}
-                      </ul>
-                    </div>
-                  )}
-                  <div className="flex gap-2 mt-1">
-                    <button type="submit" className="bg-black text-white rounded px-2 py-1 text-xs">
-                      Confirmar y guardar
-                    </button>
+                        {d.issue_date && (
+                          <>
+                            {" "}
+                            · {d.issue_date}
+                            {d.issue_time && ` ${d.issue_time}`}
+                          </>
+                        )}
+                      </p>
+                    ) : null}
                   </div>
-                </form>
-              ) : (
-                <form action={requestDocumentExtraction.bind(null, params.id, d.id)} className="mt-2">
-                  <button type="submit" className="text-xs underline text-gray-500">
-                    Extraer datos con IA
-                  </button>
-                </form>
-              )}
-              {d.pending && (
-                <DeleteButton
-                  action={discardDocumentExtraction.bind(null, params.id, d.id)}
-                  confirmText="¿Descartar esta extracción?"
-                  label="Descartar extracción"
-                />
-              )}
 
-              <form
-                action={updateDocument.bind(null, params.id, d.id)}
-                className="flex gap-1 mt-2"
-              >
-                <select
-                  name="document_type"
-                  defaultValue={d.document_type ?? ""}
-                  className="border rounded px-2 py-1 text-xs"
-                >
-                  <option value="">-- tipo --</option>
-                  <option value="invoice">Factura</option>
-                  <option value="receipt">Boleta/Recibo</option>
-                  <option value="contract">Contrato</option>
-                  <option value="other">Otro</option>
-                </select>
-                <input
-                  name="notes"
-                  placeholder="Notas"
-                  defaultValue={d.notes ?? ""}
-                  className="border rounded px-2 py-1 text-xs flex-1"
-                />
-                <button type="submit" className="border rounded px-2 py-1 text-xs">
-                  Guardar
-                </button>
-              </form>
-              <DeleteButton
-                action={deleteDocument.bind(null, params.id, d.id)}
-                confirmText="¿Eliminar este documento? Se borra también el archivo. Esta acción no se puede deshacer."
-              />
-            </li>
-          ))}
-          {documentsWithUrls.length === 0 && (
-            <p className="text-sm text-gray-500">Todavía no hay documentos.</p>
+                  {d.provider && !d.pending && (
+                    <form action={createSupplierFromDocument.bind(null, params.id, d.id)}>
+                      <button type="submit" className="row-v cool">
+                        Registrar "{d.provider}" como proveedor
+                      </button>
+                    </form>
+                  )}
+
+                  {d.pending ? (
+                    <form
+                      action={confirmDocumentExtraction.bind(null, params.id, d.id)}
+                      className="flex flex-col gap-1 rounded-lg border p-2"
+                      style={{ borderColor: "rgba(255,176,32,.25)", background: "rgba(255,176,32,.06)" }}
+                    >
+                      <p className="row-s">
+                        Datos leídos automáticamente — revisá y confirmá antes de guardar
+                        {d.pending.confidence_score != null &&
+                          ` (confianza ${Math.round(d.pending.confidence_score * 100)}%)`}
+                        :
+                      </p>
+                      <input type="hidden" name="extracted_data" value={JSON.stringify(d.pending.extracted)} />
+                      <input type="hidden" name="confidence_score" value={d.pending.confidence_score ?? ""} />
+                      <select
+                        name="document_type"
+                        defaultValue={d.pending.extracted.document_type ?? ""}
+                        className="text-xs"
+                      >
+                        <option value="">-- tipo --</option>
+                        <option value="invoice">Factura</option>
+                        <option value="receipt">Boleta/Recibo</option>
+                        <option value="contract">Contrato</option>
+                        <option value="other">Otro</option>
+                      </select>
+                      <div className="flex gap-1">
+                        <input
+                          name="provider"
+                          placeholder="Proveedor"
+                          defaultValue={d.pending.extracted.provider ?? ""}
+                          className="flex-1 text-xs"
+                        />
+                        <input
+                          name="provider_tax_id"
+                          placeholder="RUC/DNI proveedor"
+                          defaultValue={d.pending.extracted.provider_tax_id ?? ""}
+                          className="w-28 text-xs"
+                        />
+                      </div>
+                      {(d.pending.extracted.provider_phone ||
+                        d.pending.extracted.provider_email ||
+                        d.pending.extracted.provider_address) && (
+                        <p className="row-s">
+                          Contacto del proveedor leído: {[
+                            d.pending.extracted.provider_phone,
+                            d.pending.extracted.provider_email,
+                            d.pending.extracted.provider_address,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}{" "}
+                          — se usa al registrarlo como proveedor.
+                        </p>
+                      )}
+                      <input
+                        name="document_number"
+                        placeholder="N° comprobante"
+                        defaultValue={d.pending.extracted.document_number ?? ""}
+                        className="text-xs"
+                      />
+                      <div className="flex gap-1">
+                        <input
+                          name="issue_date"
+                          type="date"
+                          defaultValue={d.pending.extracted.issue_date ?? ""}
+                          className="flex-1 text-xs"
+                        />
+                        <input
+                          name="issue_time"
+                          type="time"
+                          defaultValue={d.pending.extracted.issue_time ?? ""}
+                          className="w-24 text-xs"
+                        />
+                        <input
+                          name="due_date"
+                          type="date"
+                          defaultValue={d.pending.extracted.due_date ?? ""}
+                          className="flex-1 text-xs"
+                        />
+                      </div>
+                      <div className="flex gap-1">
+                        <input
+                          name="currency"
+                          placeholder="Moneda"
+                          defaultValue={d.pending.extracted.currency ?? ""}
+                          className="w-20 text-xs"
+                        />
+                        <input
+                          name="total"
+                          type="number"
+                          step="0.01"
+                          placeholder="Total"
+                          defaultValue={d.pending.extracted.total ?? ""}
+                          className="flex-1 text-xs"
+                        />
+                      </div>
+                      {d.pending.extracted.items?.length > 0 && (
+                        <div className="border-t pt-1 text-xs">
+                          <p className="row-s">Ítems leídos (revisá contra el documento):</p>
+                          <ul className="flex flex-col gap-0.5">
+                            {d.pending.extracted.items.map(
+                              (
+                                it: { description: string; quantity: number | null; unit_price: number | null; subtotal: number | null },
+                                i: number
+                              ) => (
+                                <li key={i} className="flex justify-between gap-2">
+                                  <span>
+                                    {it.description}
+                                    {it.quantity != null && ` × ${it.quantity}`}
+                                  </span>
+                                  <span>{it.subtotal ?? it.unit_price ?? ""}</span>
+                                </li>
+                              )
+                            )}
+                          </ul>
+                        </div>
+                      )}
+                      <div className="mt-1 flex gap-2">
+                        <button type="submit" className="btn-hud btn-hud-primary">
+                          Confirmar y guardar
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <form action={requestDocumentExtraction.bind(null, params.id, d.id)}>
+                      <button type="submit" className="row-v cool">
+                        Extraer datos con IA
+                      </button>
+                    </form>
+                  )}
+                  {d.pending && (
+                    <DeleteButton
+                      action={discardDocumentExtraction.bind(null, params.id, d.id)}
+                      confirmText="¿Descartar esta extracción?"
+                      label="Descartar extracción"
+                    />
+                  )}
+
+                  <form action={updateDocument.bind(null, params.id, d.id)} className="flex gap-1">
+                    <select
+                      name="document_type"
+                      defaultValue={d.document_type ?? ""}
+                      className="text-xs"
+                    >
+                      <option value="">-- tipo --</option>
+                      <option value="invoice">Factura</option>
+                      <option value="receipt">Boleta/Recibo</option>
+                      <option value="contract">Contrato</option>
+                      <option value="other">Otro</option>
+                    </select>
+                    <input
+                      name="notes"
+                      placeholder="Notas"
+                      defaultValue={d.notes ?? ""}
+                      className="flex-1 text-xs"
+                    />
+                    <button type="submit" className="btn-hud">
+                      Guardar
+                    </button>
+                  </form>
+                  <DeleteButton
+                    action={deleteDocument.bind(null, params.id, d.id)}
+                    confirmText="¿Eliminar este documento? Se borra también el archivo. Esta acción no se puede deshacer."
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Empty>Todavía no hay documentos.</Empty>
           )}
-        </ul>
+        </Panel>
 
-        <form
-          action={uploadDocument.bind(null, params.id)}
-          className="flex flex-col gap-2 border-t pt-3 mt-2"
-        >
-          <input name="file" type="file" required className="text-sm" />
-          <select name="document_type" className="border rounded px-3 py-2 text-sm">
-            <option value="">-- tipo --</option>
-            <option value="invoice">Factura</option>
-            <option value="receipt">Boleta/Recibo</option>
-            <option value="contract">Contrato</option>
-            <option value="other">Otro</option>
-          </select>
-          <input name="notes" placeholder="Notas" className="border rounded px-3 py-2 text-sm" />
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-            Subir documento
-          </button>
-        </form>
+        <Panel title="Subir documento" icon="file">
+          <form action={uploadDocument.bind(null, params.id)} className="relative z-10 flex flex-col gap-3">
+            <input name="file" type="file" required className="text-sm" />
+            <select name="document_type" className="text-sm">
+              <option value="">-- tipo --</option>
+              <option value="invoice">Factura</option>
+              <option value="receipt">Boleta/Recibo</option>
+              <option value="contract">Contrato</option>
+              <option value="other">Otro</option>
+            </select>
+            <input name="notes" placeholder="Notas" className="text-sm" />
+            <button type="submit" className="btn-hud btn-hud-primary mt-1">
+              Subir documento
+            </button>
+          </form>
+        </Panel>
       </div>
-    </main>
+    </OrgShell>
   );
 }

@@ -1198,23 +1198,33 @@ trayectoria de una serie derivada (saldo acumulado, 30 días). Ninguno
 reemplaza al otro. `TrendChart` no se dibuja si hay menos de 3 meses
 con movimiento: con menos no hay tendencia que leer.
 
-**Deuda de migración visual encontrada y resuelta en gran parte**: al
+**Deuda de migración visual encontrada y resuelta por completo**: al
 auditar todo el proyecto se encontró que 6 páginas (no solo
 `documents/page.tsx`, la única que el README anotaba) habían quedado
 con el layout viejo (Tailwind plano, sin riel de navegación, un solo
 link "← Organización" para volver) desde antes del rediseño "Núcleo +
 Consola": `tasks`, `alerts`, `reports`, `settings`, `preferences` y
-`documents`. Las primeras 5 ya se migraron a `OrgShell` + `PageHead` +
+`documents`. Las 6 ya están migradas a `OrgShell` + `PageHead` +
 `ErrorBanner` + `Panel`/`rows` (mismo idioma que `locations`/
-`suppliers`), preservando toda la lógica existente sin tocarla —
-verificado en vivo: crear/avanzar/eliminar tarea, generar alerta,
-generar reporte, cambiar plan y "Zona de peligro" de `settings`, todo
-funcionando igual que antes, ahora con el riel completo. `Field`
-reemplaza los `<input>`/`<select>` sueltos donde correspondía.
-**`documents/page.tsx` sigue pendiente a propósito** — sección 462+473
-líneas con búsqueda semántica, detección de duplicados y el flujo de
-confirmación OCR, migrarla de una sola vez seguía siendo riesgoso; se
-migra aparte, en pasos chicos y verificados uno por uno.
+`suppliers`), preservando toda la lógica existente sin tocarla.
+`documents/page.tsx` (462+473 líneas — búsqueda semántica, detección
+de duplicados, confirmación OCR) se hizo aparte, deliberadamente
+último: los `<input>`/`<select>` sueltos del formulario de OCR se
+dejaron sin envolver en `Field` a propósito (ya heredan el estilo HUD
+del selector global `input, select, textarea` en `globals.css` —
+envolverlos hubiera sido un diff mucho más grande para el mismo
+resultado visual, más riesgo para nada).
+
+Verificado en vivo, con datos reales (uniéndose como control maestro
+a una organización real con documentos — la misma "membresía
+transparente" del control maestro, ver más abajo): crear/avanzar/
+eliminar tarea, generar alerta, generar reporte, cambiar plan y "Zona
+de peligro" de `settings`; y en `documents`, el ciclo completo:
+búsqueda semántica, "Extraer datos con IA" (llamada real a Gemini),
+el formulario de confirmación con ítems/confianza/contacto del
+proveedor prellenado, y "Confirmar y guardar" limpiando la extracción
+pendiente — todo funcionando igual que antes, ahora con el riel
+completo.
 
 ## Patrón de tablas de negocio
 
