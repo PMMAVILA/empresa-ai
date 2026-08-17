@@ -14,16 +14,21 @@ export default async function InventoryPage(
   const params = await props.params;
   const { supabase, user, org } = await requireOrg(params.id);
 
-  const [{ data: inventory }, { data: products }] = await Promise.all([
+  const [{ data: inventory }, { data: products }, { data: locations }] = await Promise.all([
     supabase
       .from("inventory")
-      .select("id, quantity, products(name)")
+      .select("id, quantity, location_id, products(name), locations(name)")
       .eq("organization_id", params.id)
       .order("quantity", { ascending: true }),
     supabase.from("products").select("id, name").eq("organization_id", params.id),
+    // Paso 27: si la organización no tiene ninguna sede cargada, el
+    // selector no aparece y todo sigue funcionando exactamente igual
+    // que antes de este paso.
+    supabase.from("locations").select("id, name").eq("organization_id", params.id),
   ]);
 
   const filas = (inventory ?? []) as any[];
+  const tieneSedes = (locations?.length ?? 0) > 0;
   // La barra es relativa al stock más alto: sin una columna de mínimo
   // en `products` no hay umbral real contra el cual comparar.
   const max = Math.max(...filas.map((i) => Number(i.quantity ?? 0)), 1);
@@ -43,6 +48,9 @@ export default async function InventoryPage(
                   <div key={i.id} className="row">
                     <div className="row-main">
                       <div className="row-t">{i.products?.name ?? "—"}</div>
+                      {tieneSedes && (
+                        <div className="row-s">{i.locations?.name ?? "Sin sede"}</div>
+                      )}
                       <div className={`bar ${q / max < 0.25 ? "bar-crit" : ""}`}>
                         <i style={{ width: `${Math.max((q / max) * 100, 4)}%` }} />
                       </div>
@@ -68,6 +76,17 @@ export default async function InventoryPage(
                 ...(products ?? []).map((p) => ({ value: p.id, label: p.name })),
               ]}
             />
+            {tieneSedes && (
+              <Field
+                label="Sede"
+                name="location_id"
+                required
+                options={[
+                  { value: "", label: "— elegí una sede —" },
+                  ...(locations ?? []).map((l) => ({ value: l.id, label: l.name })),
+                ]}
+              />
+            )}
             <Field
               label="Tipo"
               name="movement_type"

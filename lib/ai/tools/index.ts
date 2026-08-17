@@ -13,6 +13,7 @@ import { checkAlerts } from "./alerts";
 import { createTask, findTasks } from "./tasks";
 import { setPreference } from "./preferences";
 import { createCommunityPost, findCommunityPosts, replyToCommunityPost } from "./community";
+import { createLocation, findLocations } from "./locations";
 
 export * from "./types";
 
@@ -41,6 +42,8 @@ export const tools: AgentTool[] = [
   createCommunityPost,
   findCommunityPosts,
   replyToCommunityPost,
+  createLocation,
+  findLocations,
 ];
 
 export function getTool(name: string): AgentTool | undefined {

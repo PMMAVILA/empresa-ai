@@ -16,6 +16,10 @@ const createTransactionSchema = z.object({
   transaction_date: z.string(),
   description: z.string().optional(),
   items: z.array(itemSchema).min(1),
+  // Paso 27: opcional — dimensión de reporte ("qué sede vendió esto"),
+  // solo tiene sentido en organizaciones con sedes. No dispara ningún
+  // descuento de stock (ventas e inventario siguen desacoplados).
+  location_id: z.string().uuid().optional(),
 });
 
 // Reutiliza el RPC create_transaction (Paso 7b) — cubre create_expense
@@ -39,6 +43,7 @@ export const createTransaction: AgentTool<z.infer<typeof createTransactionSchema
       p_transaction_date: parsed.transaction_date,
       p_description: parsed.description ?? null,
       p_items: parsed.items,
+      p_location_id: parsed.location_id ?? null,
     });
 
     if (error) return { success: false, error: error.message };
@@ -50,6 +55,7 @@ const findTransactionsSchema = z.object({
   type: z.enum(["income", "expense"]).optional(),
   from_date: z.string().optional(),
   to_date: z.string().optional(),
+  location_id: z.string().uuid().optional(),
 });
 
 export const findTransactions: AgentTool<z.infer<typeof findTransactionsSchema>> = {
@@ -70,6 +76,7 @@ export const findTransactions: AgentTool<z.infer<typeof findTransactionsSchema>>
     if (parsed.type) q = q.eq("type", parsed.type);
     if (parsed.from_date) q = q.gte("transaction_date", parsed.from_date);
     if (parsed.to_date) q = q.lte("transaction_date", parsed.to_date);
+    if (parsed.location_id) q = q.eq("location_id", parsed.location_id);
 
     const { data, error } = await q;
     if (error) return { success: false, error: error.message };

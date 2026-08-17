@@ -10,11 +10,13 @@ export default function NewTransactionForm({
   customers,
   suppliers,
   products,
+  locations = [],
 }: {
   orgId: string;
   customers: Option[];
   suppliers: Option[];
   products: Option[];
+  locations?: Option[];
 }) {
   const [type, setType] = useState<"income" | "expense">("expense");
   const [rows, setRows] = useState<number[]>([0]);
@@ -63,6 +65,17 @@ export default function NewTransactionForm({
           {customers.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
+            </option>
+          ))}
+        </select>
+      )}
+
+      {locations.length > 0 && (
+        <select name="location_id" className="border rounded px-3 py-2 text-sm">
+          <option value="">-- sede (opcional) --</option>
+          {locations.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
             </option>
           ))}
         </select>

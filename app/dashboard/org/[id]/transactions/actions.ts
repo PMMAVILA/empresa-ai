@@ -28,6 +28,8 @@ export async function createTransaction(orgId: string, formData: FormData) {
     p_transaction_date: formData.get("transaction_date") as string,
     p_description: (formData.get("description") as string) || null,
     p_items: items,
+    // Paso 27: solo llega si la organización tiene sedes cargadas.
+    p_location_id: (formData.get("location_id") as string) || null,
   });
 
   if (error) {

@@ -15,7 +15,7 @@ export default async function TransactionsPage(
   const params = await props.params;
   const { supabase, user, org } = await requireOrg(params.id);
 
-  const [{ data: transactions }, { data: customers }, { data: suppliers }, { data: products }] =
+  const [{ data: transactions }, { data: customers }, { data: suppliers }, { data: products }, { data: locations }] =
     await Promise.all([
       supabase
         .from("transactions")
@@ -27,6 +27,9 @@ export default async function TransactionsPage(
       supabase.from("customers").select("id, name").eq("organization_id", params.id),
       supabase.from("suppliers").select("id, name").eq("organization_id", params.id),
       supabase.from("products").select("id, name").eq("organization_id", params.id),
+      // Paso 27: si la organización no tiene sedes, el formulario no
+      // muestra el selector y todo sigue igual que antes.
+      supabase.from("locations").select("id, name").eq("organization_id", params.id),
     ]);
 
   const tx = (transactions ?? []) as any[];
@@ -79,6 +82,7 @@ export default async function TransactionsPage(
               customers={customers ?? []}
               suppliers={suppliers ?? []}
               products={products ?? []}
+              locations={locations ?? []}
             />
           </div>
         </Panel>

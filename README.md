@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 26 avanzado (Pruebas automatizadas)
+## Estado actual: Paso 27 avanzado (Piloto real: Amaranta Perfumería)
 
 Completado:
 
@@ -831,6 +831,56 @@ Completado:
       vencidas), e interpretar factura (OCR, no es una tool del
       catálogo del agente).
 
+- [x] Prueba piloto real: Amaranta Perfumería (Paso 27) — no es una
+      tarea de código en sí (spec: "conseguir un negocio real y ver
+      qué pasa"), pero reveló una necesidad real de esquema: 2 sedes
+      físicas con stock separado, algo que **no existía en absoluto**
+      en el proyecto (ni esquema, ni RLS, ni tools, ni UI — confirmado
+      con una exploración dedicada). Se construyó **sedes/sucursales**,
+      acotado a lo que Amaranta necesita, no la "administración
+      avanzada de sucursales" completa que insinúa la spec para el
+      plan Business:
+      - `locations` (patrón estándar de tabla de negocio) +
+        `location_id` **opcional** en `inventory`,
+        `inventory_movements`, `transactions` y
+        `organization_members.default_location_id`. Nunca `not null`
+        — las 3 organizaciones reales que ya existían siguen
+        funcionando exactamente igual, sin ningún cambio de UI (el
+        selector de sede solo aparece si la organización tiene al
+        menos una sede cargada).
+      - `unique(organization_id, product_id)` de `inventory` pasó a
+        `unique nulls not distinct (organization_id, product_id,
+        location_id)` (Postgres 17) — sigue garantizando una sola fila
+        de stock por producto en organizaciones sin sedes, y una fila
+        por producto y por sede en las que sí las usan. El trigger
+        `apply_inventory_movement` (Paso 7b) se actualizó para agregar
+        por esa misma clave.
+      - Ventas e inventario siguen desacoplados (ya lo estaban):
+        `location_id` en `transactions` es solo una dimensión de
+        reporte ("qué sede vendió esto"), no dispara ningún descuento
+        de stock automático.
+      - Tools nuevas `create_location`/`find_locations`; `record_inventory_movement`,
+        `get_inventory_status`, `create_transaction` y
+        `find_transactions` ganaron `location_id` opcional.
+      - UI: `/dashboard/org/[id]/locations` (alta/borrado de sedes),
+        selector condicional en el formulario de inventario y en el
+        de nueva transacción.
+      Verificado en vivo con datos reales: las 3 organizaciones
+      existentes confirmadas sin cambios (mismo stock, `location_id`
+      en null); organización real **Amaranta Perfumería** creada con
+      sus 2 sedes reales (Miraflores, Centro de Lima); stock de un
+      producto de prueba separado correctamente por sede (15 vs. 8
+      unidades) y dato de prueba borrado después. **Fuera de esta
+      pasada, documentado**: los widgets del tablero (Paso 17-18)
+      siguen agregando toda la organización, sin desglose por sede
+      todavía; permisos de acceso siguen siendo por rol, no por sede
+      (un vendedor ve toda la organización, no solo su sede —
+      `default_location_id` es solo conveniencia de UI, no
+      restricción). Pendiente del usuario: invitar a las 6 personas
+      restantes del equipo (dueño/a ya está como owner) — cada una
+      necesita crear su cuenta primero, mismo requisito que siempre
+      tuvo `add_organization_member`.
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -903,7 +953,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 24 | Comunidad | 🟡 Parcial (`Paso 24`: preguntas/recomendaciones/experiencias por categoría, separación total de datos privados por construcción, motor de conocimiento en el chat; faltan comunidades con membresía propia, búsqueda semántica y búsqueda externa real) |
 | 25 | WhatsApp | 🟡 Parcial (`Paso 25`: app desplegada a Vercel, webhook + tabla de conexiones + reuso del agente ya construidos y verificados con tsc/advisors; falta la prueba en vivo de punta a punta, bloqueada por una apelación de cuenta en Meta con ~4 días de espera) |
 | 26 | Pruebas automatizadas | 🟡 Parcial (`Paso 26`: Vitest, Tier A — 6 tests deterministas contra Supabase real, todos pasan — y Tier B — evaluación del agente con LLM real, 3/6, línea de base honesta sin inflar; faltan búsqueda semántica, anomalías e interpretar factura, sin tool 1:1 hoy) |
-| 27 | Prueba piloto con negocios reales | ⬜ Pendiente |
+| 27 | Prueba piloto con negocios reales | 🟡 Parcial (`Paso 27`: Amaranta Perfumería, organización real + 2 sedes con stock separado — necesidad real que llevó a construir sedes/sucursales desde cero; falta que las 6 personas restantes del equipo se sumen) |
 | 28 | Medir uso, costos, errores y retención | ⬜ Pendiente |
 | 29 | Corregir | ⬜ Pendiente |
 | 30 | Lanzamiento público | ⬜ Pendiente |
@@ -926,8 +976,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 ### Conteo total (40 puntos)
 
 - **Avanzados: 28** (Pasos 1–17 y 19 de la spec + las 10 Sub-pasadas)
-- **Parcial: 8** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 25 WhatsApp, Paso 26 pruebas — cada uno con su porción hecha, ver detalle en la tabla)
-- **Pendientes: 4** (Pasos 27–30 de la spec)
+- **Parcial: 9** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 25 WhatsApp, Paso 26 pruebas, Paso 27 piloto — cada uno con su porción hecha, ver detalle en la tabla)
+- **Pendientes: 3** (Pasos 28–30 de la spec)
 
 ## Instalar y correr
 

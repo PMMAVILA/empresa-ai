@@ -17,7 +17,8 @@ export type OrgSection =
   | "alerts"
   | "reports"
   | "preferences"
-  | "settings";
+  | "settings"
+  | "locations";
 
 const NAV: { key: OrgSection; icon: IconName; label: string; path: string }[] = [
   { key: "nucleo", icon: "core", label: "Núcleo", path: "" },
@@ -38,6 +39,10 @@ const NAV: { key: OrgSection; icon: IconName; label: string; path: string }[] = 
   { key: "preferences", icon: "cog", label: "Preferencias", path: "/preferences" },
   // Paso 23 (Freemium): plan y uso de la organización.
   { key: "settings", icon: "layout", label: "Plan", path: "/settings" },
+  // Paso 27: sedes/sucursales — solo relevante para organizaciones
+  // con más de un local (ej. Amaranta Perfumería), pero el riel es
+  // el mismo para todas.
+  { key: "locations", icon: "grip", label: "Sedes", path: "/locations" },
 ];
 
 /**
