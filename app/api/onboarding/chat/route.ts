@@ -129,7 +129,20 @@ export async function POST(req: Request) {
   // en vivo probando esto. La honestidad de "todavía no puedo" vive
   // en el código de ejecución de abajo, no en la esperanza de que el
   // prompt alcance.
-  const tools = [ASK_USER_TOOL, CREATE_BUSINESS_TOOL, ADD_LOCATION_TOOL, FINISH_TOOL];
+  //
+  // Bug real encontrado en vivo (reportado por el usuario, con
+  // captura): create_business seguía ofrecida SIEMPRE, incluso con el
+  // negocio ya creado — el modelo (sobre todo cuando el proveedor
+  // primario falla y entra el failover) terminaba volviendo a
+  // llamarla turno tras turno en vez de avanzar a add_location/
+  // finish_onboarding, creando una organización nueva cada vez (se
+  // encontraron 6 "el panochon" duplicadas en la base). Mismo patrón
+  // de honestidad-en-el-código: una vez que hay un negocio real
+  // verificado, directamente no se le ofrece más la herramienta de
+  // crearlo — no alcanza con pedírselo por prompt.
+  const tools = verifiedOrgId
+    ? [ASK_USER_TOOL, ADD_LOCATION_TOOL, FINISH_TOOL]
+    : [ASK_USER_TOOL, CREATE_BUSINESS_TOOL, ADD_LOCATION_TOOL, FINISH_TOOL];
 
   const messages: ChatMessage[] = [...(history ?? []), { role: "user", content: message }];
 
@@ -148,6 +161,17 @@ export async function POST(req: Request) {
     }
 
     if (call.function.name === "create_business") {
+      // Defensa extra: create_business ya no está en `tools` cuando
+      // verifiedOrgId existe, pero algunos proveedores (sobre todo en
+      // el failover) alucinan una llamada a una herramienta que no se
+      // les ofreció. Nunca crear una segunda organización por eso.
+      if (verifiedOrgId) {
+        return Response.json({
+          reply: "Tu negocio ya está creado. ¿Tenés más de un local, o es uno solo?",
+          orgId: verifiedOrgId,
+        });
+      }
+
       const { data: newOrgId, error: rpcError } = await supabase.rpc("create_organization", {
         org_name: args.business_name,
       });
