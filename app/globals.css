@@ -666,6 +666,12 @@ body {
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     border-right: 1px solid var(--line);
+    /* Bug real encontrado en vivo (Paso 27): con 16 destinos, el
+       riel ya no entra en pantallas de altura normal — los últimos
+       ítems (ej. "Sedes") quedaban totalmente fuera de la vista, sin
+       scroll ni forma de llegar a ellos. */
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
   .rail::after {
     content: "";
