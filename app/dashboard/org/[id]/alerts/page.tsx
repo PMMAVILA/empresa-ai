@@ -1,6 +1,6 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import { generateFinancialAlerts } from "@/lib/alerts/generate";
 import { generateAlertsNow, dismissAlert } from "./actions";
 
@@ -34,11 +34,7 @@ export default async function AlertsPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+  const { supabase, user, org } = await requireOrg(params.id);
 
   // Solo lectura desde acá (no escribe directo — generateFinancialAlerts
   // hace su propia sincronización idempotente), pero se llama al
@@ -59,48 +55,43 @@ export default async function AlertsPage(
   });
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href={`/dashboard/org/${params.id}`} className="text-xs underline text-gray-500">
-          ← Organización
-        </Link>
-        <h1 className="text-xl font-semibold">Alertas</h1>
-      </div>
+    <OrgShell orgId={params.id} orgName={org.name} section="alerts" email={user.email}>
+      <PageHead title="ALERTAS" description="Contextuales, priorizadas — sin ruido." />
+      <ErrorBanner message={searchParams.error} />
 
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">{searchParams.error}</p>
-      )}
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <form action={generateAlertsNow.bind(null, params.id)}>
-          <button type="submit" className="text-xs underline text-gray-500">
-            Revisar alertas ahora
-          </button>
-        </form>
-
-        <ul className="flex flex-col gap-2">
-          {sorted.map((a) => (
-            <li key={a.id} className="border rounded px-3 py-2 text-sm flex flex-col gap-1">
-              <div className="flex justify-between items-start gap-2">
-                <span className={`text-xs font-semibold ${priorityClass(a.priority)}`}>
-                  {PRIORITY_LABELS[a.priority] ?? a.priority}
-                </span>
+      <Panel
+        title={`${sorted.length} activa${sorted.length === 1 ? "" : "s"}`}
+        icon="alert"
+        action={
+          <form action={generateAlertsNow.bind(null, params.id)}>
+            <button type="submit" className="row-v cool">
+              Revisar ahora
+            </button>
+          </form>
+        }
+      >
+        {sorted.length > 0 ? (
+          <div className="rows">
+            {sorted.map((a) => (
+              <div key={a.id} className="row">
+                <div className="row-main">
+                  <div className={`row-s font-semibold ${priorityClass(a.priority)}`}>
+                    {PRIORITY_LABELS[a.priority] ?? a.priority}
+                  </div>
+                  <div className="row-t">{a.message}</div>
+                </div>
                 <form action={dismissAlert.bind(null, params.id, a.id)}>
-                  <button type="submit" className="text-xs underline text-gray-500">
+                  <button type="submit" className="row-v">
                     Descartar
                   </button>
                 </form>
               </div>
-              <p>{a.message}</p>
-            </li>
-          ))}
-          {sorted.length === 0 && (
-            <p className="text-sm text-gray-500 text-center">
-              No hay alertas activas por ahora.
-            </p>
-          )}
-        </ul>
-      </div>
-    </main>
+            ))}
+          </div>
+        ) : (
+          <Empty>No hay alertas activas por ahora.</Empty>
+        )}
+      </Panel>
+    </OrgShell>
   );
 }

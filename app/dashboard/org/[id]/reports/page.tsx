@@ -1,6 +1,7 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrg } from "@/lib/org";
+import OrgShell from "@/components/OrgShell";
+import Field from "@/components/Field";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import { generateReport, deleteReport } from "./actions";
 import { DeleteButton } from "@/components/DeleteButton";
 
@@ -21,11 +22,7 @@ export default async function ReportsPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) {
-    redirect("/auth/login");
-  }
+  const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: reports } = await supabase
     .from("reports")
@@ -34,86 +31,62 @@ export default async function ReportsPage(
     .order("created_at", { ascending: false });
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href={`/dashboard/org/${params.id}`} className="text-xs underline text-gray-500">
-          ← Organización
-        </Link>
-        <h1 className="text-xl font-semibold">Reportes</h1>
-      </div>
+    <OrgShell orgId={params.id} orgName={org.name} section="reports" email={user.email}>
+      <PageHead title="REPORTES" description="Con narrativa, no solo tablas." />
+      <ErrorBanner message={searchParams.error} />
 
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">{searchParams.error}</p>
-      )}
-
-      <div className="w-full max-w-md flex flex-col gap-3">
-        <form
-          action={generateReport.bind(null, params.id)}
-          className="flex flex-col gap-2 border rounded p-3"
-        >
-          <label className="text-xs text-gray-500" htmlFor="period_type">
-            Generar reporte nuevo
-          </label>
-          <select
-            id="period_type"
-            name="period_type"
-            defaultValue="monthly"
-            className="border rounded px-3 py-2 text-sm"
-          >
-            <option value="daily">Diario</option>
-            <option value="weekly">Semanal</option>
-            <option value="monthly">Mensual</option>
-            <option value="quarterly">Trimestral</option>
-            <option value="annual">Anual</option>
-            <option value="custom">Personalizado</option>
-          </select>
-          <div className="flex gap-1">
-            <input
-              type="date"
-              name="custom_start"
-              placeholder="Desde"
-              className="border rounded px-2 py-1 text-xs flex-1"
-            />
-            <input
-              type="date"
-              name="custom_end"
-              placeholder="Hasta"
-              className="border rounded px-2 py-1 text-xs flex-1"
-            />
-          </div>
-          <p className="text-[11px] text-gray-500">
-            "Desde"/"Hasta" solo aplican si elegís Personalizado.
-          </p>
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-            Generar reporte
-          </button>
-        </form>
-
-        <ul className="flex flex-col gap-3">
-          {reports?.map((r) => (
-            <li key={r.id} className="border rounded p-3 text-sm flex flex-col gap-2">
-              <div className="flex justify-between items-start gap-2">
-                <div>
-                  <p className="font-medium">{PERIOD_LABELS[r.period_type] ?? r.period_type}</p>
-                  <p className="text-xs text-gray-500">
-                    {r.period_start} a {r.period_end}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title={`${reports?.length ?? 0} reportes`} icon="trend">
+          {reports && reports.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              {reports.map((r) => (
+                <div key={r.id} className="row flex-col items-stretch !gap-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="row-main">
+                      <div className="row-t">{PERIOD_LABELS[r.period_type] ?? r.period_type}</div>
+                      <div className="row-s">
+                        {r.period_start} a {r.period_end}
+                      </div>
+                    </div>
+                    <DeleteButton
+                      action={deleteReport.bind(null, params.id, r.id)}
+                      confirmText="¿Eliminar este reporte? Esta acción no se puede deshacer."
+                      compact
+                    />
+                  </div>
+                  <p
+                    className="relative z-10 whitespace-pre-wrap text-xs leading-relaxed"
+                    style={{ color: "var(--ink-3)" }}
+                  >
+                    {r.narrative}
                   </p>
                 </div>
-                <DeleteButton
-                  action={deleteReport.bind(null, params.id, r.id)}
-                  confirmText="¿Eliminar este reporte? Esta acción no se puede deshacer."
-                />
-              </div>
-              <p className="whitespace-pre-wrap text-gray-500 text-xs leading-relaxed">
-                {r.narrative}
-              </p>
-            </li>
-          ))}
-          {reports?.length === 0 && (
-            <p className="text-sm text-gray-500 text-center">Todavía no generaste ningún reporte.</p>
+              ))}
+            </div>
+          ) : (
+            <Empty>Todavía no generaste ningún reporte.</Empty>
           )}
-        </ul>
+        </Panel>
+
+        <Panel title="Generar reporte nuevo" icon="trend">
+          <form action={generateReport.bind(null, params.id)} className="relative z-10 flex flex-col gap-3">
+            <Field
+              label="Período"
+              name="period_type"
+              defaultValue="monthly"
+              options={Object.entries(PERIOD_LABELS).map(([value, label]) => ({ value, label }))}
+            />
+            <div className="flex gap-2">
+              <Field label="Desde" name="custom_start" type="date" />
+              <Field label="Hasta" name="custom_end" type="date" />
+            </div>
+            <p className="row-s">"Desde"/"Hasta" solo aplican si elegís Personalizado.</p>
+            <button type="submit" className="btn-hud btn-hud-primary mt-1">
+              Generar reporte
+            </button>
+          </form>
+        </Panel>
       </div>
-    </main>
+    </OrgShell>
   );
 }

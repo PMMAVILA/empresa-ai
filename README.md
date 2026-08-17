@@ -1198,8 +1198,23 @@ trayectoria de una serie derivada (saldo acumulado, 30 días). Ninguno
 reemplaza al otro. `TrendChart` no se dibuja si hay menos de 3 meses
 con movimiento: con menos no hay tendencia que leer.
 
-**Pendiente de migrar al sistema:** `documents/page.tsx` — main la
-reescribió con el OCR del Paso 14 y migrarla a ciegas era riesgoso.
+**Deuda de migración visual encontrada y resuelta en gran parte**: al
+auditar todo el proyecto se encontró que 6 páginas (no solo
+`documents/page.tsx`, la única que el README anotaba) habían quedado
+con el layout viejo (Tailwind plano, sin riel de navegación, un solo
+link "← Organización" para volver) desde antes del rediseño "Núcleo +
+Consola": `tasks`, `alerts`, `reports`, `settings`, `preferences` y
+`documents`. Las primeras 5 ya se migraron a `OrgShell` + `PageHead` +
+`ErrorBanner` + `Panel`/`rows` (mismo idioma que `locations`/
+`suppliers`), preservando toda la lógica existente sin tocarla —
+verificado en vivo: crear/avanzar/eliminar tarea, generar alerta,
+generar reporte, cambiar plan y "Zona de peligro" de `settings`, todo
+funcionando igual que antes, ahora con el riel completo. `Field`
+reemplaza los `<input>`/`<select>` sueltos donde correspondía.
+**`documents/page.tsx` sigue pendiente a propósito** — sección 462+473
+líneas con búsqueda semántica, detección de duplicados y el flujo de
+confirmación OCR, migrarla de una sola vez seguía siendo riesgoso; se
+migra aparte, en pasos chicos y verificados uno por uno.
 
 ## Patrón de tablas de negocio
 
