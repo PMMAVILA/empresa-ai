@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import DOMPurify from "isomorphic-dompurify";
 import { createClient } from "@/lib/supabase/server";
 
 // Cubre lo que arma el editor (SignatureEditor.tsx — negrita, itálica,
@@ -127,6 +126,14 @@ export async function updateSignature(formData: FormData) {
     redirect("/auth/login");
   }
 
+  // Import perezoso a propósito: encontrado en vivo que un import
+  // estático de "isomorphic-dompurify" (usa jsdom) al tope del archivo
+  // se ejecuta apenas Next.js carga esta página (el form la referencia
+  // como action), no solo cuando alguien guarda una firma — y jsdom
+  // puede comportarse distinto entre Windows (donde se verificó local)
+  // y el runtime Linux de Vercel. Cargándolo solo acá, la página nunca
+  // depende de que jsdom inicialice bien para renderizar.
+  const { default: DOMPurify } = await import("isomorphic-dompurify");
   const raw = (formData.get("signature") as string) || "";
   const sanitized = DOMPurify.sanitize(raw, SIGNATURE_SANITIZE_CONFIG).trim();
   // El editor vacío manda "<p></p>" — eso no es una firma real.
