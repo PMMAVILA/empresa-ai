@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import sanitizeHtml from "sanitize-html";
 import { createClient } from "@/lib/supabase/server";
 
 // Cubre lo que arma el editor (SignatureEditor.tsx — negrita, itálica,
@@ -10,10 +11,18 @@ import { createClient } from "@/lib/supabase/server";
 // listas). Esta firma se reinyecta tal cual en cada correo real que
 // se manda desde la cuenta, así que se sanea acá (al guardar) — no se
 // confía en que el editor, o un HTML pegado a mano, nunca traiga algo
-// raro. DOMPurify saca scripts/eventos/protocolos peligrosos (ej.
+// raro. sanitize-html saca scripts/eventos/protocolos peligrosos (ej.
 // "javascript:") por más que el tag/atributo esté en la lista.
-const SIGNATURE_SANITIZE_CONFIG = {
-  ALLOWED_TAGS: [
+//
+// Antes usaba isomorphic-dompurify (jsdom) — bug real encontrado en
+// producción (Vercel, Linux; no se reproducía en Windows local):
+// jsdom depende de html-encoding-sniffer, que a su vez hace un
+// require() de un paquete que es puro ESM ("@exodus/bytes"), algo que
+// Node no permite pase lo que pase con el bundler. sanitize-html usa
+// htmlparser2 (parser puro en JS, sin DOM real), evita el problema de
+// raíz en vez de esquivarlo.
+const SIGNATURE_SANITIZE_CONFIG: sanitizeHtml.IOptions = {
+  allowedTags: [
     "p",
     "br",
     "b",
@@ -32,24 +41,26 @@ const SIGNATURE_SANITIZE_CONFIG = {
     "ol",
     "li",
   ],
-  ALLOWED_ATTR: [
-    "style",
-    "href",
-    "target",
-    "src",
-    "alt",
-    "width",
-    "height",
-    "cellpadding",
-    "cellspacing",
-    "border",
-    "align",
-  ],
-  // Por defecto DOMPurify rechaza "data:" en src (no matchea su
-  // ALLOWED_URI_REGEXP) — hace falta habilitarlo explícitamente para
-  // no perder las imágenes incrustadas en base64 (ej. firmas
-  // exportadas de Outlook/Gmail como un solo archivo .html).
-  ADD_DATA_URI_TAGS: ["img"],
+  allowedAttributes: {
+    "*": [
+      "style",
+      "href",
+      "target",
+      "src",
+      "alt",
+      "width",
+      "height",
+      "cellpadding",
+      "cellspacing",
+      "border",
+      "align",
+    ],
+  },
+  // Por defecto sanitize-html rechaza "data:" en src — hace falta
+  // habilitarlo explícitamente para no perder las imágenes incrustadas
+  // en base64 (ej. firmas exportadas de Outlook/Gmail como un solo
+  // archivo .html).
+  allowedSchemesByTag: { img: ["data", "http", "https"] },
 };
 
 // Paso 25 (WhatsApp): un usuario vincula su propio número (formato de
@@ -126,16 +137,8 @@ export async function updateSignature(formData: FormData) {
     redirect("/auth/login");
   }
 
-  // Import perezoso a propósito: encontrado en vivo que un import
-  // estático de "isomorphic-dompurify" (usa jsdom) al tope del archivo
-  // se ejecuta apenas Next.js carga esta página (el form la referencia
-  // como action), no solo cuando alguien guarda una firma — y jsdom
-  // puede comportarse distinto entre Windows (donde se verificó local)
-  // y el runtime Linux de Vercel. Cargándolo solo acá, la página nunca
-  // depende de que jsdom inicialice bien para renderizar.
-  const { default: DOMPurify } = await import("isomorphic-dompurify");
   const raw = (formData.get("signature") as string) || "";
-  const sanitized = DOMPurify.sanitize(raw, SIGNATURE_SANITIZE_CONFIG).trim();
+  const sanitized = sanitizeHtml(raw, SIGNATURE_SANITIZE_CONFIG).trim();
   // El editor vacío manda "<p></p>" — eso no es una firma real.
   const hasContent = sanitized.replace(/<[^>]*>/g, "").trim().length > 0 || /<img\b/i.test(sanitized);
   const signature = hasContent ? sanitized : null;
