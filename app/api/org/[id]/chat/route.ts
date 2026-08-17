@@ -142,27 +142,12 @@ function safeReply(text: string | undefined | null, fallback: string): string {
   return looksLikeRawToolCall ? fallback : trimmed;
 }
 
-// Paso 22 (memoria): la lógica del turno queda igual que siempre —
-// solo cambia CÓMO devuelve el resultado (objeto plano en vez de
-// Response.json envuelto en cada punto), para que POST pueda
-// persistir el mensaje + la respuesta en chat_messages en un único
-// lugar, después de decidir la respuesta final, sin duplicar ninguna
-// de las guardas de abajo.
-// Exportada para reuso desde app/api/whatsapp/webhook/route.ts (Paso
-// 25) — mismo agente, mismo catálogo de herramientas, solo cambia el
-// canal de entrada.
-export async function handleChat(
-  supabase: SupabaseClient,
-  orgId: string,
-  userId: string,
-  message: string,
-  cleanHistory: ChatMessage[],
-  orgName: string,
-  preferencesNote: string
-): Promise<ChatResult> {
-  const messages: ChatMessage[] = [...cleanHistory, { role: "user", content: message }];
-
-  const ORCHESTRATOR_SYSTEM = `Sos el asistente de voz de "${orgName}", una plataforma
+// Extraído de handleChat (antes vivía inline) para poder reusarlo en
+// Tier B de las pruebas automatizadas (Paso 26, tests/agent/) sin
+// duplicar el prompt real que usa el chat en producción — mismo
+// criterio de "un solo lugar de verdad" que el resto del proyecto.
+export function buildOrchestratorSystem(orgName: string, preferencesNote: string): string {
+  return `Sos el asistente de voz de "${orgName}", una plataforma
 empresarial.
 - Si el pedido es una acción de negocio (clientes, proveedores, productos, ingresos,
   egresos, inventario) o de correo/calendario, llamá la herramienta correspondiente.
@@ -210,8 +195,35 @@ Cuando ya hayas terminado todos los pasos necesarios, confirmá en pasado y de f
 breve, como si hablaras, sin llamar ninguna herramienta más.
 Nunca menciones IDs, códigos internos ni identificadores técnicos de la base de
 datos — el cliente no es técnico, hablale siempre en términos simples y cotidianos.${preferencesNote}`;
+}
 
-  const orgTools = [...tools.map(toOpenAITool), ROUTE_TO_MODEL_TOOL, ASK_USER_TOOL];
+// Mismo criterio: catálogo de tools estático, no depende de nada por
+// request — se exporta para que Tier B pueda armar el mismo pedido
+// exacto que arma el chat real en producción.
+export const ORG_TOOLS: OpenAITool[] = [...tools.map(toOpenAITool), ROUTE_TO_MODEL_TOOL, ASK_USER_TOOL];
+
+// Paso 22 (memoria): la lógica del turno queda igual que siempre —
+// solo cambia CÓMO devuelve el resultado (objeto plano en vez de
+// Response.json envuelto en cada punto), para que POST pueda
+// persistir el mensaje + la respuesta en chat_messages en un único
+// lugar, después de decidir la respuesta final, sin duplicar ninguna
+// de las guardas de abajo.
+// Exportada para reuso desde app/api/whatsapp/webhook/route.ts (Paso
+// 25) — mismo agente, mismo catálogo de herramientas, solo cambia el
+// canal de entrada.
+export async function handleChat(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  message: string,
+  cleanHistory: ChatMessage[],
+  orgName: string,
+  preferencesNote: string
+): Promise<ChatResult> {
+  const messages: ChatMessage[] = [...cleanHistory, { role: "user", content: message }];
+
+  const ORCHESTRATOR_SYSTEM = buildOrchestratorSystem(orgName, preferencesNote);
+  const orgTools = ORG_TOOLS;
 
   // Máximo de pasos reales encadenados (ej. buscar cliente -> mandarle
   // el correo con el dato encontrado) antes de cortar por las dudas.

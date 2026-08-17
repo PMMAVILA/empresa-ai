@@ -4,7 +4,7 @@ Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 
-## Estado actual: Paso 25 avanzado (Deploy a Vercel + WhatsApp, pendiente de credenciales reales de Meta)
+## Estado actual: Paso 26 avanzado (Pruebas automatizadas)
 
 Completado:
 
@@ -782,6 +782,55 @@ Completado:
       `WHATSAPP_VERIFY_TOKEN`, número de prueba) para la verificación
       en vivo de punta a punta.
 
+- [x] Migración a Next.js 16 + React 19 (seguridad): resuelve ~20
+      vulnerabilidades de severidad alta que reportaba `npm audit`
+      sobre Next 14.2.35 (DoS, SSRF, cache poisoning, XSS). Cambios
+      mecánicos: `middleware.ts` → `proxy.ts` (convención nueva de
+      Next 16, misma lógica de `updateSession`), `params`/
+      `searchParams` pasan a ser `Promise` en todas las páginas y
+      rutas dinámicas (breaking change de Next 15+, `await`eado al
+      inicio de cada función sin tocar el resto de cada página),
+      `next.config.js`: `experimental.serverComponentsExternalPackages`
+      → `serverExternalPackages`. Verificado: `npm run build` limpio
+      (Turbopack, las 33 rutas generadas), `tsc` limpio, dev server y
+      navegador sin errores.
+
+- [x] Pruebas automatizadas (Paso 26, sección 40 "Evaluación del
+      agente"): no existía ninguna infraestructura de testing en el
+      proyecto — Vitest nuevo (ESM nativo, sin la fricción de
+      `ts-node` contra `moduleResolution:"bundler"` del `tsconfig`).
+      Dos niveles, dos comandos separados:
+      - **`npm test`** (Tier A, rápido y gratis): llama las funciones
+        reales de negocio (`create_transaction`, `get_inventory_status`,
+        `create_task`, `create_report`, y `findDuplicateCandidateTransactions`
+        de `lib/documents/duplicate-matching.ts`) contra Supabase real
+        — una organización dedicada **"QA · Pruebas automatizadas"**
+        (nunca las organizaciones reales), cada test crea sus propios
+        registros con sufijo único y los borra en `afterEach`.
+        Confirmado en vivo: los 6 tests pasan, y después de correr la
+        organización de QA queda en cero filas — sin datos huérfanos.
+      - **`npm run test:agent`** (Tier B, opcional, consume cuota real
+        de IA): llama al orquestador real (`callOrchestrator`) con el
+        mismo prompt/catálogo de herramientas que usa el chat en
+        producción (`buildOrchestratorSystem`/`ORG_TOOLS`, extraídas de
+        `app/api/org/[id]/chat/route.ts` — antes vivían inline, ahora
+        se exportan para reusar el prompt real sin duplicarlo) y mide
+        si el agente elige la herramienta correcta ante 6 pedidos en
+        español. **Resultado real medido, sin inflar**: 3/6 — el
+        modelo dos veces confundió `find_products` con
+        `create_transaction`/`get_inventory_status`, y una vez pidió
+        aclaración (`ask_user`) en vez de crear la tarea directo pese a
+        tener el dato. Es evaluación, no test unitario: documenta una
+        línea de base real de precisión del agente, no un checkbox de
+        "pasa/no pasa" — mejorarla es trabajo aparte (Pasos 28-29,
+        medir costos/corregir), no de este paso.
+      De los 10 ejemplos de la sección 40, quedan **fuera de esta
+      pasada, documentado**: `find_documents`/`find_photos` (necesitan
+      generar un embedding real en cada corrida), detección de
+      anomalías (no existe esa tool — `check_alerts` solo cubre deudas
+      vencidas), e interpretar factura (OCR, no es una tool del
+      catálogo del agente).
+
 Con esto, las primeras 10 casillas del MVP (sección 41) están
 funcionales de punta a punta: auth, organizaciones, clientes,
 proveedores, productos, ingresos, egresos, inventario básico,
@@ -853,7 +902,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 23 | Freemium | 🟡 Parcial (`Paso 23`: plan/uso medidos y bloqueados con límites provisionales en los 3 puntos reales de consumo IA/OCR/storage + cupo de miembros; toggle manual de plan sin pasarela de pago; falta probar el flujo completo logueado en el navegador) |
 | 24 | Comunidad | 🟡 Parcial (`Paso 24`: preguntas/recomendaciones/experiencias por categoría, separación total de datos privados por construcción, motor de conocimiento en el chat; faltan comunidades con membresía propia, búsqueda semántica y búsqueda externa real) |
 | 25 | WhatsApp | 🟡 Parcial (`Paso 25`: app desplegada a Vercel, webhook + tabla de conexiones + reuso del agente ya construidos y verificados con tsc/advisors; falta la prueba en vivo de punta a punta, bloqueada por una apelación de cuenta en Meta con ~4 días de espera) |
-| 26 | Pruebas automatizadas | ⬜ Pendiente |
+| 26 | Pruebas automatizadas | 🟡 Parcial (`Paso 26`: Vitest, Tier A — 6 tests deterministas contra Supabase real, todos pasan — y Tier B — evaluación del agente con LLM real, 3/6, línea de base honesta sin inflar; faltan búsqueda semántica, anomalías e interpretar factura, sin tool 1:1 hoy) |
 | 27 | Prueba piloto con negocios reales | ⬜ Pendiente |
 | 28 | Medir uso, costos, errores y retención | ⬜ Pendiente |
 | 29 | Corregir | ⬜ Pendiente |
@@ -877,8 +926,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 ### Conteo total (40 puntos)
 
 - **Avanzados: 28** (Pasos 1–17 y 19 de la spec + las 10 Sub-pasadas)
-- **Parcial: 7** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 25 WhatsApp — cada uno con su porción hecha, ver detalle en la tabla)
-- **Pendientes: 5** (Pasos 26–30 de la spec)
+- **Parcial: 8** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 25 WhatsApp, Paso 26 pruebas — cada uno con su porción hecha, ver detalle en la tabla)
+- **Pendientes: 4** (Pasos 27–30 de la spec)
 
 ## Instalar y correr
 
