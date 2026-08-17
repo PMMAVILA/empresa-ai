@@ -5,13 +5,14 @@ import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import { createCustomer } from "./actions";
 
-export default async function CustomersPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { error?: string };
-}) {
+export default async function CustomersPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{ error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: customers } = await supabase

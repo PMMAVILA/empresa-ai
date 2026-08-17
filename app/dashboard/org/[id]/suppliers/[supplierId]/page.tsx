@@ -6,13 +6,14 @@ import { PageHead, ErrorBanner, Panel } from "@/components/Page";
 import { DeleteButton } from "@/components/DeleteButton";
 import { updateSupplier, deleteSupplier } from "../actions";
 
-export default async function SupplierDetailPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string; supplierId: string };
-  searchParams: { error?: string };
-}) {
+export default async function SupplierDetailPage(
+  props: {
+    params: Promise<{ id: string; supplierId: string }>;
+    searchParams: Promise<{ error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: supplier } = await supabase

@@ -2,7 +2,8 @@ import { requireOrg } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import { PageHead, Panel, Empty } from "@/components/Page";
 
-export default async function AuditPage({ params }: { params: { id: string } }) {
+export default async function AuditPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: logs } = await supabase

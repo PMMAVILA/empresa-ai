@@ -22,13 +22,14 @@ import {
 } from "@/lib/documents/duplicate-matching";
 import { embedQuery, toVectorLiteral } from "@/lib/ai/embeddings";
 
-export default async function DocumentsPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { error?: string; possible_duplicate?: string; q?: string };
-}) {
+export default async function DocumentsPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{ error?: string; possible_duplicate?: string; q?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) {

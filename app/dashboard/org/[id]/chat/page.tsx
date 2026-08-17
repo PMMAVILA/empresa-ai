@@ -21,7 +21,8 @@ function saldo(t: any) {
   return Number(t.total ?? 0) - pagado;
 }
 
-export default async function ChatPage({ params }: { params: { id: string } }) {
+export default async function ChatPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims;

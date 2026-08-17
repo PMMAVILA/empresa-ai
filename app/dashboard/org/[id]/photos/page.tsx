@@ -5,13 +5,14 @@ import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import { DeleteButton } from "@/components/DeleteButton";
 import { uploadPhoto, updatePhoto, deletePhoto } from "./actions";
 
-export default async function PhotosPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { error?: string };
-}) {
+export default async function PhotosPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{ error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: photos } = await supabase

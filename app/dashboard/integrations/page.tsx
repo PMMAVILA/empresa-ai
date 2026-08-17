@@ -7,11 +7,12 @@ import { PageHead, ErrorBanner, Panel } from "@/components/Page";
 import { disconnectGoogle, updateSignature, connectWhatsApp, disconnectWhatsApp } from "./actions";
 import SignatureEditor from "./SignatureEditor";
 
-export default async function IntegrationsPage({
-  searchParams,
-}: {
-  searchParams: { error?: string };
-}) {
+export default async function IntegrationsPage(
+  props: {
+    searchParams: Promise<{ error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub as string | undefined;

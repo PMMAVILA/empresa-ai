@@ -15,13 +15,14 @@ const TIPOS_DOC = [
   { value: "other", label: "Otro" },
 ];
 
-export default async function TransactionDetailPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string; txId: string };
-  searchParams: { error?: string };
-}) {
+export default async function TransactionDetailPage(
+  props: {
+    params: Promise<{ id: string; txId: string }>;
+    searchParams: Promise<{ error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: tx } = await supabase

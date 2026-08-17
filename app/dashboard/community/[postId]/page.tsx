@@ -23,13 +23,14 @@ const TYPE_LABELS: Record<string, string> = {
   experience: "Experiencia",
 };
 
-export default async function CommunityPostPage({
-  params,
-  searchParams,
-}: {
-  params: { postId: string };
-  searchParams: { error?: string };
-}) {
+export default async function CommunityPostPage(
+  props: {
+    params: Promise<{ postId: string }>;
+    searchParams: Promise<{ error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub as string | undefined;

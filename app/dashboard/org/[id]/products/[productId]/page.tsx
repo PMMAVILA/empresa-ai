@@ -6,13 +6,14 @@ import { PageHead, ErrorBanner, Panel } from "@/components/Page";
 import { DeleteButton } from "@/components/DeleteButton";
 import { updateProduct, deleteProduct } from "../actions";
 
-export default async function ProductDetailPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string; productId: string };
-  searchParams: { error?: string };
-}) {
+export default async function ProductDetailPage(
+  props: {
+    params: Promise<{ id: string; productId: string }>;
+    searchParams: Promise<{ error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const { supabase, user, org } = await requireOrg(params.id);
 
   const { data: product } = await supabase

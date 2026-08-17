@@ -3,11 +3,12 @@ import Ambient from "@/components/Ambient";
 import { IconSprite } from "@/components/Icon";
 import { Panel } from "@/components/Page";
 
-export default function AuthErrorPage({
-  searchParams,
-}: {
-  searchParams: { error?: string };
-}) {
+export default async function AuthErrorPage(
+  props: {
+    searchParams: Promise<{ error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   return (
     <>
       <IconSprite />
