@@ -1256,6 +1256,27 @@ vivo *después* de archivar test data real, no solo mirando el código
 — recordatorio de por qué la verificación en vivo importa incluso
 para cambios que "no deberían" tocar nada.
 
+**Segundo bug real, reportado por el usuario en producción**:
+`/dashboard/integrations` daba 500 en Vercel pero nunca localmente —
+ni en `next dev` ni en un build de producción real (`next build &&
+next start`) con los mismos datos. Confirmado con los logs de Vercel
+(el usuario los pegó, esta sesión no tiene acceso directo a esa
+cuenta): `Error [ERR_REQUIRE_ESM]: require() of ES Module
+.../@exodus/bytes/encoding-lite.js ... not supported` — Turbopack
+empaquetaba mal una dependencia transitiva de `jsdom`
+(`html-encoding-sniffer`) que usa `isomorphic-dompurify` (la firma de
+correo enriquecida, Sub-pasada 5). Como el import estaba al tope de
+`actions.ts` y la página referencia esa action en un `<form>`, el
+módulo se cargaba (y explotaba) apenas se renderizaba la página — no
+solo al guardar una firma. **Mismo tipo de problema ya resuelto antes
+con `node-edge-tts`/`ws`** (ver `next.config.js`): se agregó
+`isomorphic-dompurify`/`jsdom` a `serverExternalPackages` para que
+Node los maneje directo sin que Turbopack los reempaquete mal, más un
+import dinámico dentro de `updateSignature` como defensa extra (que
+la página nunca dependa de que jsdom cargue para poder renderizarse).
+No se pudo probar en un entorno Linux real antes de subir — a
+confirmar mirando si el 500 desaparece en producción.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,
