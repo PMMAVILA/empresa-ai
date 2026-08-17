@@ -20,7 +20,7 @@ export default async function IntegrationsPage(
     redirect("/auth/login");
   }
 
-  const [{ data: integration }, { data: profile }, { data: memberships }, { data: whatsapp }] =
+  const [{ data: integration }, { data: profile }, { data: rawMemberships }, { data: whatsapp }] =
     await Promise.all([
       supabase
         .from("user_integrations")
@@ -39,6 +39,13 @@ export default async function IntegrationsPage(
         .eq("user_id", userId)
         .maybeSingle(),
     ]);
+
+  // Mismo bug de fondo que app/dashboard/page.tsx: una organización
+  // archivada (control maestro, ver README) sigue teniendo la fila de
+  // membresía, pero el join embebido de organizations da null — no
+  // tiene sentido ofrecer vincular WhatsApp a una organización que ya
+  // no está activa.
+  const memberships = (rawMemberships ?? []).filter((m) => m.organizations);
 
   return (
     <>

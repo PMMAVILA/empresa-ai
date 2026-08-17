@@ -14,10 +14,18 @@ export default async function DashboardPage() {
     redirect("/auth/login");
   }
 
-  const { data: memberships } = await supabase
+  const { data: rawMemberships } = await supabase
     .from("organization_members")
     .select("role, organizations(id, name)")
     .eq("user_id", user.sub);
+
+  // Bug real encontrado en vivo al agregar soft-delete de organizaciones
+  // (control maestro, ver README): la fila de organization_members
+  // sigue existiendo aunque la organización esté archivada — el join
+  // embebido de abajo la devuelve en null porque la policy SELECT de
+  // organizations ahora exige deleted_at is null. Sin este filtro, el
+  // .map() de abajo explotaba con "Cannot read properties of null".
+  const memberships = (rawMemberships ?? []).filter((m) => m.organizations);
 
   return (
     <>

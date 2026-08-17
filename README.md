@@ -809,6 +809,17 @@ Completado:
         registros con sufijo único y los borra en `afterEach`.
         Confirmado en vivo: los 6 tests pasan, y después de correr la
         organización de QA queda en cero filas — sin datos huérfanos.
+        **Nota operativa encontrada en vivo** (control maestro, ver
+        más abajo): `assertRole` (usado por `getQaOrgContext()` en
+        `tests/helpers/qa-org.ts`) necesita una fila real en
+        `organization_members` para `QA_USER_ID`/`QA_ORG_ID` — si esa
+        fila se borra alguna vez (por ejemplo probando a mano
+        `remove_organization_member`/`admin_leave_organization` contra
+        el org equivocado), los 6 tests de este archivo empiezan a
+        fallar con "No autorizado" sin ningún cambio de código. Se
+        encontró y restauró (`insert ... role 'owner'`) durante la
+        limpieza de organizaciones de prueba de esta misma pasada;
+        confirmado con `npm test` de nuevo en verde.
       - **`npm run test:agent`** (Tier B, opcional, consume cuota real
         de IA): llama al orquestador real (`callOrchestrator`) con el
         mismo prompt/catálogo de herramientas que usa el chat en
@@ -1225,6 +1236,25 @@ el formulario de confirmación con ítems/confianza/contacto del
 proveedor prellenado, y "Confirmar y guardar" limpiando la extracción
 pendiente — todo funcionando igual que antes, ahora con el riel
 completo.
+
+**Bug real encontrado en vivo al limpiar organizaciones de prueba
+(no de esta migración — del soft-delete del control maestro, Parte A)
+y corregido en el momento**: `/dashboard` y `/dashboard/integrations`
+consultan `organization_members` con un join embebido
+`organizations(id, name)`. La policy SELECT de `organizations` exige
+`deleted_at is null` — pero la fila de `organization_members` sigue
+existiendo aunque la organización esté archivada, así que el join
+embebido devuelve `organizations: null` para esas membresías. Ninguna
+de las dos páginas lo esperaba: `/dashboard` explotaba en el
+`.map()` (`Cannot read properties of null (reading 'id')`) apenas el
+usuario logueado tenía una organización propia archivada.
+**Corregido** filtrando `memberships` a las que tienen `organizations`
+no nulo en ambas páginas — en `/dashboard/integrations` esto además
+tiene el efecto correcto de sacar las organizaciones archivadas del
+selector de "vincular WhatsApp". Encontrado porque se verificó en
+vivo *después* de archivar test data real, no solo mirando el código
+— recordatorio de por qué la verificación en vivo importa incluso
+para cambios que "no deberían" tocar nada.
 
 ## Patrón de tablas de negocio
 
