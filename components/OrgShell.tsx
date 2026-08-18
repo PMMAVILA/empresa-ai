@@ -112,6 +112,12 @@ export default function OrgShell({
   const visibleNav = NAV.filter((n) => permitido(n.key));
   const fijos = visibleNav.filter((n) => FIJOS_MOVIL.includes(n.key));
 
+  // Riel de escritorio: los mismos grupos, ya filtrados por rol.
+  const gruposVisibles = GRUPOS.map((g) => ({
+    label: g.label,
+    items: g.items.filter((n) => permitido(n.key)),
+  })).filter((g) => g.items.length > 0);
+
   // El resto va a la hoja de "Más". Se calcula desde los grupos para
   // que la hoja conserve la misma agrupación que el riel.
   const restoAgrupado: MoreNavGroup[] = GRUPOS.map((g) => ({
@@ -131,11 +137,11 @@ export default function OrgShell({
       <IconSprite />
       <Ambient />
 
-      <div className="relative z-10 grid min-h-dvh grid-cols-1 md:grid-cols-[76px_1fr]">
-        {/* Riel de escritorio */}
+      <div className="relative z-10 grid min-h-dvh grid-cols-1 md:grid-cols-[188px_1fr]">
+        {/* Riel de escritorio, agrupado y con etiquetas */}
         <nav
           aria-label="Secciones de la organización"
-          className="rail sticky top-0 z-40 hidden h-dvh flex-col justify-start border-r py-4 md:flex"
+          className="rail rail-grouped sticky top-0 z-40 hidden h-dvh flex-col justify-start border-r md:flex"
         >
           <Link
             href="/dashboard"
@@ -144,16 +150,21 @@ export default function OrgShell({
           >
             N
           </Link>
-          {visibleNav.map((n) => (
-            <Link
-              key={n.key}
-              href={`/dashboard/org/${orgId}${n.path}`}
-              className="nav-btn no-underline"
-              data-tip={n.label}
-              aria-current={section === n.key ? "page" : undefined}
-            >
-              <Icon name={n.icon} />
-            </Link>
+          {gruposVisibles.map((g) => (
+            <section key={g.label}>
+              <p className="rail-group-label">{g.label}</p>
+              {g.items.map((n) => (
+                <Link
+                  key={n.key}
+                  href={`/dashboard/org/${orgId}${n.path}`}
+                  className="rail-link no-underline"
+                  aria-current={section === n.key ? "page" : undefined}
+                >
+                  <Icon name={n.icon} size={16} />
+                  {n.label}
+                </Link>
+              ))}
+            </section>
           ))}
         </nav>
 

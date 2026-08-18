@@ -732,6 +732,67 @@ body {
     overflow-y: auto;
     scrollbar-width: thin;
   }
+  /* Riel agrupado del cromo de organización (16 destinos). Modificador
+     y no un cambio a `.rail` porque AdminShell comparte la clase con
+     cuatro destinos y ahí la columna angosta de iconos sigue estando
+     bien.
+
+     El ancho pasa de 76 a 188px para que cada destino lleve su nombre
+     al lado: dieciséis iconos mudos son dieciséis adivinanzas, y el
+     espacio horizontal sobraba. Las filas quedan compactas (34px) para
+     que los cuatro grupos entren en una ventana de 768px de alto — el
+     `overflow-y:auto` de `.rail` se mantiene como red de seguridad,
+     pero ahora scrollea una columna ancha con etiquetas, donde se ve
+     que hay más abajo. */
+  .rail-grouped {
+    width: 188px;
+    align-items: stretch;
+    gap: 0;
+    padding: 14px 10px;
+  }
+  .rail-grouped .mark {
+    margin: 0 auto 14px;
+  }
+  .rail-group-label {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin: 12px 0 4px;
+    padding: 8px 8px 0;
+    border-top: 1px solid var(--line);
+  }
+  .rail-grouped > section:first-of-type .rail-group-label {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .rail-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 9px;
+    color: var(--ink-3);
+    font-size: 12.5px;
+    white-space: nowrap;
+    transition: color var(--t-quick) var(--e-out),
+      background var(--t-quick) var(--e-out);
+  }
+  .rail-link svg {
+    flex: none;
+  }
+  .rail-link:hover {
+    color: var(--nucleus);
+    background: rgba(255, 246, 224, 0.05);
+  }
+  .rail-link[aria-current="page"] {
+    color: var(--amber);
+    background: rgba(255, 176, 32, 0.09);
+  }
+
   .rail::after {
     content: "";
     position: absolute;
