@@ -49,3 +49,33 @@ export async function joinOrgAsAdmin(orgId: string) {
 
   redirect(`/dashboard/org/${orgId}`);
 }
+
+// Para cuando el control maestro arma una organización él mismo (ej.
+// durante una llamada) sin pasar por el onboarding con IA. Sin
+// membresía inicial — el owner se asigna después desde /admin/users.
+export async function createOrgAsAdmin(formData: FormData) {
+  const { supabase } = await requirePlatformAdmin();
+  const orgName = formData.get("name") as string;
+
+  const { error } = await supabase.rpc("admin_create_organization", { org_name: orgName });
+
+  if (error) {
+    redirect("/admin?error=" + encodeURIComponent(error.message));
+  }
+
+  revalidatePath("/admin");
+}
+
+// Exige que ya esté archivada (soft_delete primero) — doble
+// confirmación contra algo irreversible.
+export async function hardDeleteOrgAsAdmin(orgId: string) {
+  const { supabase } = await requirePlatformAdmin();
+
+  const { error } = await supabase.rpc("hard_delete_organization", { org_id: orgId });
+
+  if (error) {
+    redirect("/admin?error=" + encodeURIComponent(error.message));
+  }
+
+  revalidatePath("/admin");
+}

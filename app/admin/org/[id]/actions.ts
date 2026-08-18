@@ -71,3 +71,39 @@ export async function joinOrgFromDetail(orgId: string) {
 
   redirect(`/dashboard/org/${orgId}`);
 }
+
+// Borrado permanente: exige que ya esté archivada (soft_delete
+// primero) — doble confirmación contra algo irreversible.
+export async function hardDeleteOrgFromDetail(orgId: string) {
+  const { supabase } = await requirePlatformAdmin();
+
+  const { error } = await supabase.rpc("hard_delete_organization", { org_id: orgId });
+
+  if (error) {
+    redirect(`/admin/org/${orgId}?error=` + encodeURIComponent(error.message));
+  }
+
+  redirect("/admin");
+}
+
+export async function setViewPermissionAsAdmin(
+  orgId: string,
+  role: string,
+  viewKey: string,
+  allowed: boolean
+) {
+  const { supabase } = await requirePlatformAdmin();
+
+  const { error } = await supabase.rpc("set_org_view_permission", {
+    org_id: orgId,
+    p_role: role,
+    p_view_key: viewKey,
+    allowed,
+  });
+
+  if (error) {
+    redirect(`/admin/org/${orgId}?error=` + encodeURIComponent(error.message));
+  }
+
+  revalidatePath(`/admin/org/${orgId}`);
+}

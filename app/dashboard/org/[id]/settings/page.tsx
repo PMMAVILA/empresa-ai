@@ -2,8 +2,9 @@ import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel } from "@/components/Page";
-import { updateOrgPlan, deleteOrganization } from "./actions";
+import { updateOrgPlan, deleteOrganization, setViewPermission } from "./actions";
 import { DeleteButton } from "@/components/DeleteButton";
+import ViewPermissionsEditor from "@/components/ViewPermissionsEditor";
 import { PLAN_LIMITS, PLAN_LABELS, type Plan } from "@/lib/freemium/limits";
 
 function formatBytes(bytes: number): string {
@@ -68,6 +69,14 @@ export default async function SettingsPage(
     .eq("organization_id", params.id)
     .eq("period_start", monthStart)
     .maybeSingle();
+
+  const { data: deniedRows } = isAdmin
+    ? await supabase
+        .from("org_view_permissions")
+        .select("role, view_key")
+        .eq("organization_id", params.id)
+    : { data: [] as { role: string; view_key: string }[] };
+  const denied = new Set((deniedRows ?? []).map((d) => `${d.role}:${d.view_key}`));
 
   const plan = (org?.plan as Plan) ?? "free";
   const limits = PLAN_LIMITS[plan];
@@ -142,6 +151,18 @@ export default async function SettingsPage(
                   label="Eliminar organización"
                 />
               </div>
+            </Panel>
+          )}
+
+          {isAdmin && (
+            <Panel title="Vistas aprobadas por rol" icon="layout">
+              <p className="row-s mb-2">
+                Tildado = puede ver esa sección. El owner siempre ve todo.
+              </p>
+              <ViewPermissionsEditor
+                denied={denied}
+                action={setViewPermission.bind(null, params.id)}
+              />
             </Panel>
           )}
         </div>

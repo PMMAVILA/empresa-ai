@@ -1,12 +1,18 @@
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
 // Paso 25 (WhatsApp): cliente con SUPABASE_SERVICE_ROLE_KEY — bypasea
-// la RLS por completo. Se usa SOLO en el webhook de WhatsApp, que no
-// tiene cookies ni sesión de usuario (no hay con qué armar el cliente
-// normal de lib/supabase/server.ts). La identidad real se valida ANTES
-// de tocar cualquier dato: se busca el número que escribe (`wa_id`) en
-// `whatsapp_connections` — recién con ese `user_id`/`organization_id`
-// confirmado se sigue, mismo nivel de confianza que una sesión válida.
+// la RLS por completo. Originalmente solo para el webhook de WhatsApp
+// (sin cookies ni sesión de usuario, no hay con qué armar el cliente
+// normal de lib/supabase/server.ts); Control maestro Parte B lo suma
+// también para las acciones de gestión de usuarios en
+// app/admin/users/actions.ts (supabase.auth.admin.* — invitar/dar de
+// baja cuentas — exige service role, no hay otra forma).
+//
+// En AMBOS casos la identidad/autorización real se valida con el
+// cliente normal (RLS) ANTES de crear este — el webhook busca el
+// `wa_id` en `whatsapp_connections` primero, y las acciones de
+// app/admin/users/ llaman requirePlatformAdmin() primero. Nunca se
+// crea este cliente como atajo para saltarse esa validación.
 //
 // NUNCA importar esto desde código que corre en el navegador ni desde
 // nada que reciba organization_id/user_id directo del cliente sin
@@ -18,7 +24,7 @@ export function createServiceClient() {
 
   if (!url || !serviceRoleKey) {
     throw new Error(
-      "Falta NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY — necesarias para el webhook de WhatsApp."
+      "Falta NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY."
     );
   }
 

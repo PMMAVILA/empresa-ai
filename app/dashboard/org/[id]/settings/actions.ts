@@ -48,3 +48,30 @@ export async function deleteOrganization(orgId: string) {
 
   redirect("/dashboard");
 }
+
+// Control maestro — Parte B: matriz de vistas por rol. La RPC valida
+// is_org_admin(org_id) (owner/admin de ESTA organización) o
+// is_platform_admin() — mismo criterio de siempre.
+export async function setViewPermission(
+  orgId: string,
+  role: string,
+  viewKey: string,
+  allowed: boolean
+) {
+  const supabase = await createClient();
+
+  const { error } = await supabase.rpc("set_org_view_permission", {
+    org_id: orgId,
+    p_role: role,
+    p_view_key: viewKey,
+    allowed,
+  });
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/settings?error=` + encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/settings`);
+}

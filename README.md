@@ -1372,21 +1372,57 @@ un audit log es, por diseño, un registro de solo-alta que tiene que
 sobrevivir a que su organización deje de existir — un `ON DELETE
 CASCADE` habría borrado justo lo que se quería preservar.
 
-Verificado en vivo de punta a punta (con datos reales, por SQL
-impersonando usuarios reales — sin sesión de navegador disponible en
-el momento): pedido → aparece pendiente (sin membresía) → aprobado
-(recién ahí aparece la membresía owner) → rechazado (archiva, no
-borra) → matriz de vistas (denegar/permitir, la fila aparece/
-desaparece) → borrado permanente bloqueado sobre una organización
-activa, funciona sobre una archivada, **la auditoría sigue 100%
-legible después** (5 filas confirmadas) aunque la organización ya no
-exista. `tsc`/`npm run build` limpios en cada tanda.
+**Panel de organizaciones** (`/admin`): pasó de tarjetas a una tabla
+real (Nombre/Plan/Creada/Archivada/Miembros/Acciones), con "Crear
+organización directo" (`admin_create_organization` — para cuando el
+control maestro arma un negocio él mismo, ej. en una llamada, sin
+pasar por el onboarding con IA) y el botón de borrado permanente
+(solo visible sobre organizaciones ya archivadas).
 
-**Fuera de esta pasada, en curso**: panel de organizaciones como
-tabla real (con fechas de alta/baja) + borrado permanente en la UI,
-gestión de usuarios (crear/dar de baja/editar) vía
-`supabase.auth.admin.*`, cola de tareas de aprobación en `/admin`, y
-el editor de checkboxes de la matriz de vistas.
+**Gestión de usuarios** (`/admin/users`, `/admin/users/[id]`): primer
+uso legítimo de `lib/supabase/service.ts` fuera del webhook de
+WhatsApp — invitar (`auth.admin.inviteUserByEmail`, la persona pone
+su propia contraseña), dar de baja/reactivar (`ban_duration`, no hay
+"desactivado" nativo en Supabase Auth), editar nombre, y por cada
+organización de la persona, cambiar su rol o sacarla
+(`admin_set_member_role`/`remove_organization_member`). La
+autorización siempre pasa primero por `requirePlatformAdmin()`
+(cliente normal, con RLS) — el cliente de service role se crea
+recién después, nunca antes.
+
+**Cola de tareas** (`/admin/tasks`): lista `pending_owner_requests`
+vía `list_pending_owner_requests()`, con Aprobar/Rechazar. Es el
+"Tareas de control maestro" pedido — diseñado para poder sumar otros
+tipos de tarea después sin romper nada.
+
+**Editor de la matriz de vistas**: checkboxes rol × vista, no-JS —
+cada celda es su propio `<form>` con un botón que hace de checkbox
+(mismo patrón que el resto del proyecto, sin JavaScript de cliente).
+Vive en dos lugares (`settings` del owner y `/admin/org/[id]` del
+control maestro), ambos llaman a `set_org_view_permission`.
+
+Verificado en vivo de punta a punta dos veces — primero por SQL
+impersonando usuarios reales (sin sesión de navegador disponible en
+el momento), y después con el **navegador real**, ya con toda la UI
+de control maestro terminada: creé una organización de prueba desde
+"O creála manualmente" en `/dashboard` → apareció "esperando
+aprobación" → apareció en `/admin/tasks` → aprobada desde ahí →
+recién ahí `/dashboard` mostró la organización con rol `owner` y
+siguió mostrando "Empezar con IA" (el owner nunca lo pierde) →
+matriz de vistas: denegar "Transacciones" para "Empleado/a" desde
+`/dashboard/.../settings` insertó la fila en `org_view_permissions`,
+permitir la volvió a borrar (confirmado en la base en ambos sentidos)
+→ archivada y borrada permanentemente desde `/admin/org/[id]` — la
+organización dejó de existir (`org_still_exists: 0`) y **la
+auditoría siguió 100% legible** (5 filas). `tsc`/`npm run build`
+limpios en cada tanda.
+
+Nota de la verificación: los botones "Eliminar organización" usan
+`confirm()` nativo del navegador (`components/DeleteButton.tsx`), que
+la automatización de este entorno no puede aceptar — el archivado y
+el borrado final de esta pasada se ejecutaron por SQL impersonando la
+sesión real del control maestro (mismo camino que toma el botón,
+solo sin el diálogo), no por atajo alrededor de la autorización.
 
 ## Patrón de tablas de negocio
 

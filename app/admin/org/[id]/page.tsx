@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { requirePlatformAdmin } from "@/lib/admin";
 import { DeleteButton } from "@/components/DeleteButton";
+import ViewPermissionsEditor from "@/components/ViewPermissionsEditor";
 import { PLAN_LABELS, type Plan } from "@/lib/freemium/limits";
 import {
   updateOrgPlanAsAdmin,
   removeMemberAsAdmin,
   restoreOrgFromDetail,
   deleteOrgFromDetail,
+  hardDeleteOrgFromDetail,
   joinOrgFromDetail,
+  setViewPermissionAsAdmin,
 } from "./actions";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -43,7 +46,11 @@ export default async function AdminOrgDetailPage(props: {
     );
   }
 
-  const { data: members } = await supabase.rpc("admin_list_members", { org_id: params.id });
+  const [{ data: members }, { data: deniedRows }] = await Promise.all([
+    supabase.rpc("admin_list_members", { org_id: params.id }),
+    supabase.rpc("admin_list_view_permissions", { org_id: params.id }),
+  ]);
+  const denied = new Set<string>((deniedRows ?? []).map((d: any) => `${d.role}:${d.view_key}`));
 
   return (
     <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
@@ -103,21 +110,41 @@ export default async function AdminOrgDetailPage(props: {
         </div>
 
         {!org.deleted_at && (
-          <form action={joinOrgFromDetail.bind(null, org.id)}>
-            <button type="submit" className="border rounded px-3 py-2 text-sm w-full">
-              Ver por dentro (unirme como viewer)
-            </button>
-          </form>
+          <>
+            <form action={joinOrgFromDetail.bind(null, org.id)}>
+              <button type="submit" className="border rounded px-3 py-2 text-sm w-full">
+                Ver por dentro (unirme como viewer)
+              </button>
+            </form>
+
+            <div className="border rounded-lg p-4 flex flex-col gap-3">
+              <h2 className="text-xs text-gray-500 font-semibold">Vistas aprobadas por rol</h2>
+              <p className="text-xs text-gray-500">
+                Tildado = puede ver esa sección. `owner` siempre ve todo.
+              </p>
+              <ViewPermissionsEditor
+                denied={denied}
+                action={setViewPermissionAsAdmin.bind(null, org.id)}
+              />
+            </div>
+          </>
         )}
 
         <div className="border border-red-300 rounded-lg p-4 flex flex-col gap-2">
           <h2 className="text-xs text-red-600 font-semibold">Zona de peligro</h2>
           {org.deleted_at ? (
-            <form action={restoreOrgFromDetail.bind(null, org.id)}>
-              <button type="submit" className="border rounded px-3 py-2 text-sm w-full">
-                Restaurar organización
-              </button>
-            </form>
+            <>
+              <form action={restoreOrgFromDetail.bind(null, org.id)}>
+                <button type="submit" className="border rounded px-3 py-2 text-sm w-full">
+                  Restaurar organización
+                </button>
+              </form>
+              <DeleteButton
+                action={hardDeleteOrgFromDetail.bind(null, org.id)}
+                confirmText={`¿Eliminar PERMANENTEMENTE "${org.name}"? Esto SÍ borra todo de verdad — no se puede deshacer ni restaurar.`}
+                label="Eliminar permanentemente"
+              />
+            </>
           ) : (
             <DeleteButton
               action={deleteOrgFromDetail.bind(null, org.id)}
