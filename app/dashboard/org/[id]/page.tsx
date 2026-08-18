@@ -174,6 +174,7 @@ export default async function NucleoPage(
   const widgets: BoardItem[] = [
     {
       id: "pulso",
+      href: `/dashboard/org/${params.id}/transactions`,
       title: "Pulso del mes",
       icon: "core",
       span: 6,
@@ -196,6 +197,7 @@ export default async function NucleoPage(
     },
     {
       id: "tendencia",
+      href: `/dashboard/org/${params.id}/reports`,
       title: "Ingresos vs. egresos · 6 meses",
       icon: "trend",
       span: 6,
@@ -203,6 +205,7 @@ export default async function NucleoPage(
     },
     {
       id: "caja",
+      href: `/dashboard/org/${params.id}/transactions`,
       title: "Caja",
       icon: "flow",
       span: 4,
@@ -210,6 +213,7 @@ export default async function NucleoPage(
     },
     {
       id: "cobrar",
+      href: `/dashboard/org/${params.id}/transactions`,
       title: "Cuentas por cobrar",
       icon: "alert",
       span: 4,
@@ -221,6 +225,7 @@ export default async function NucleoPage(
     },
     {
       id: "pagar",
+      href: `/dashboard/org/${params.id}/transactions`,
       title: "Cuentas por pagar",
       icon: "truck",
       span: 4,
@@ -233,6 +238,7 @@ export default async function NucleoPage(
     },
     {
       id: "inventario",
+      href: `/dashboard/org/${params.id}/inventory`,
       title: "Inventario",
       icon: "layers",
       span: 6,

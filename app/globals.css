@@ -362,6 +362,42 @@ body {
     position: relative;
     z-index: 2;
   }
+  /* Encabezado que abre la sección del widget. La flecha reusa el
+     icono `back` girado — no hace falta una entrada más en el sprite
+     sólo para apuntar al otro lado. Queda tenue en reposo y se
+     enciende al pasar por encima: la tarjeta entera ya tiene su halo,
+     dos señales fuertes a la vez competirían. */
+  .w-open {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    color: inherit;
+    border-radius: 10px;
+    margin: -4px;
+    padding: 4px;
+    transition: color var(--t-quick) var(--e-out);
+  }
+  .w-open svg:last-child {
+    transform: rotate(180deg);
+    opacity: 0.35;
+    flex: none;
+    transition: opacity var(--t-quick) var(--e-out),
+      transform var(--t-quick) var(--e-out);
+  }
+  .w-open:hover {
+    color: var(--amber);
+  }
+  .w-open:hover svg:last-child,
+  .w-open:focus-visible svg:last-child {
+    opacity: 1;
+    transform: rotate(180deg) translateX(-3px);
+  }
+  .w-open:hover .label {
+    color: var(--amber);
+  }
+
   .w-icon {
     width: 26px;
     height: 26px;
