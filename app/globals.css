@@ -61,7 +61,30 @@ body {
   input,
   select,
   textarea {
-    @apply bg-core-panel text-core-nucleus border-core-amber/25 rounded-md px-3 py-2;
+    /* Bug real encontrado al renderizar el login: acá decía
+       `border-core-amber/25`, que fija el COLOR del borde pero no su
+       ancho — y el preflight de Tailwind pone `border-width: 0` en
+       todos los elementos. Resultado medido en Chromium: caja de
+       350x44 con `border-width: 0px` y fondo #0A0806, el mismo tono
+       que el panel de atrás. Los campos eran rectángulos invisibles
+       en TODOS los formularios; el de email sólo se ubicaba por su
+       placeholder, y el de contraseña (sin placeholder) no se veía
+       en absoluto. Va `border` explícito para que el ancho exista. */
+    @apply border border-core-amber/25 text-core-nucleus rounded-md px-3 py-2;
+    /* El fondo se levanta un escalón sobre la superficie de atrás en
+       vez de usar bg-core-panel: los campos aparecen tanto sobre el
+       fondo de página como dentro de un widget (que ya es un
+       degradado sobre rgba(10,8,6,.7)), así que un color opaco fijo
+       se confundía con uno de los dos. Un tinte translúcido cálido
+       se lee sobre ambos. */
+    background: rgba(255, 246, 224, 0.05);
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    border-color: rgba(255, 176, 32, 0.55);
+    background: rgba(255, 246, 224, 0.08);
   }
 
   input::placeholder,
