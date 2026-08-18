@@ -29,6 +29,7 @@ export default async function NucleoPage(
     { data: payments },
     { data: inventoryRows },
     { data: members },
+    { data: locations },
   ] = await Promise.all([
     supabase
       .from("transactions")
@@ -45,8 +46,12 @@ export default async function NucleoPage(
       .order("quantity", { ascending: true }),
     supabase
       .from("organization_members")
-      .select("id, role, user_id, profiles(email, full_name)")
+      .select("id, role, user_id, agent_code, profiles(email, full_name)")
       .eq("organization_id", params.id),
+    // Control maestro Parte C: el código de agente se segmenta por
+    // sede — el selector solo aparece si la organización tiene
+    // alguna cargada (mismo fetch que ya usa transactions/page.tsx).
+    supabase.from("locations").select("id, name").eq("organization_id", params.id),
   ]);
 
   // Si quien mira es control maestro y está en el equipo (se unió
@@ -277,6 +282,7 @@ export default async function NucleoPage(
                       m.profiles?.email ||
                       "Miembro sin perfil visible"}
                   </div>
+                  {m.agent_code && <div className="row-s">{m.agent_code}</div>}
                 </div>
                 <div className="row-v cool">{m.role}</div>
                 {canRemoveMembers && (
@@ -315,6 +321,16 @@ export default async function NucleoPage(
                   </option>
                 ))}
               </select>
+              {(locations ?? []).length > 0 && (
+                <select name="location_id" className="min-h-[44px] text-sm" aria-label="Sede" defaultValue="">
+                  <option value="">Sin sede asignada</option>
+                  {(locations ?? []).map((l: any) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button type="submit" className="btn-hud btn-hud-primary">
                 <Icon name="users" size={15} />
                 Agregar

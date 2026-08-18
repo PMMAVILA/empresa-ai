@@ -75,3 +75,32 @@ export async function setViewPermission(
 
   revalidatePath(`/dashboard/org/${orgId}/settings`);
 }
+
+// Control maestro — Parte C: excepción de vista para UNA persona
+// puntual, encima de lo que diga su rol. Misma autorización que
+// setViewPermission (is_org_admin(org_id) o is_platform_admin()),
+// pero la RPC además valida que esa persona no sea owner (siempre ve
+// todo, no admite excepciones).
+export async function setUserViewOverride(
+  orgId: string,
+  userId: string,
+  viewKey: string,
+  override: "allow" | "deny" | "inherit"
+) {
+  const supabase = await createClient();
+
+  const { error } = await supabase.rpc("set_org_view_user_override", {
+    org_id: orgId,
+    target_user_id: userId,
+    p_view_key: viewKey,
+    override,
+  });
+
+  if (error) {
+    redirect(
+      `/dashboard/org/${orgId}/settings?error=` + encodeURIComponent(error.message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/settings`);
+}

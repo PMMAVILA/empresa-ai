@@ -5,6 +5,7 @@ import Field from "@/components/Field";
 import { requirePlatformAdmin } from "@/lib/admin";
 import { DeleteButton } from "@/components/DeleteButton";
 import ViewPermissionsEditor from "@/components/ViewPermissionsEditor";
+import UserViewOverridesEditor, { type OverrideMember } from "@/components/UserViewOverridesEditor";
 import { PLAN_LABELS, type Plan } from "@/lib/freemium/limits";
 import {
   updateOrgPlanAsAdmin,
@@ -14,6 +15,7 @@ import {
   hardDeleteOrgFromDetail,
   joinOrgFromDetail,
   setViewPermissionAsAdmin,
+  setUserViewOverrideAsAdmin,
 } from "./actions";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -27,7 +29,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default async function AdminOrgDetailPage(props: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; q?: string }>;
 }) {
   const params = await props.params;
   const searchParams = await props.searchParams;
@@ -49,11 +51,39 @@ export default async function AdminOrgDetailPage(props: {
     );
   }
 
-  const [{ data: members }, { data: deniedRows }] = await Promise.all([
+  const [{ data: members }, { data: deniedRows }, { data: overrideRows }] = await Promise.all([
     supabase.rpc("admin_list_members", { org_id: params.id }),
     supabase.rpc("admin_list_view_permissions", { org_id: params.id }),
+    supabase.rpc("admin_list_view_user_overrides", { org_id: params.id }),
   ]);
   const denied = new Set<string>((deniedRows ?? []).map((d: any) => `${d.role}:${d.view_key}`));
+
+  // Control maestro — Parte C: excepciones por usuario.
+  const q = (searchParams.q ?? "").trim().toLowerCase();
+  const roleDenied: Record<string, Set<string>> = {};
+  for (const d of deniedRows ?? []) {
+    (roleDenied[d.role] ??= new Set()).add(d.view_key);
+  }
+  const overrides = new Map<string, boolean>();
+  for (const o of overrideRows ?? []) {
+    overrides.set(`${o.user_id}:${o.view_key}`, o.allowed);
+  }
+  const overrideMembers: OverrideMember[] = (members ?? [])
+    .filter((m: any) => m.role !== "owner")
+    .map((m: any) => ({
+      user_id: m.user_id,
+      role: m.role,
+      agent_code: m.agent_code,
+      full_name: m.full_name,
+      email: m.email,
+    }))
+    .filter(
+      (m: OverrideMember) =>
+        !q ||
+        m.full_name?.toLowerCase().includes(q) ||
+        m.email?.toLowerCase().includes(q) ||
+        m.agent_code?.toLowerCase().includes(q)
+    );
 
   return (
     <AdminShell active="orgs">
@@ -98,6 +128,7 @@ export default async function AdminOrgDetailPage(props: {
                     <div className="row-t">{m.full_name || m.email}</div>
                     <div className="row-s">
                       {m.email} · {ROLE_LABELS[m.role] ?? m.role}
+                      {m.agent_code ? ` · ${m.agent_code}` : ""}
                     </div>
                   </div>
                   <DeleteButton
@@ -129,6 +160,30 @@ export default async function AdminOrgDetailPage(props: {
                 <ViewPermissionsEditor
                   denied={denied}
                   action={setViewPermissionAsAdmin.bind(null, org.id)}
+                />
+              </Panel>
+
+              <Panel title="Excepciones por usuario" icon="users">
+                <p className="row-s relative z-10 mb-2">
+                  Buscá a una persona por nombre, email o código de agente y
+                  ajustale vistas sin tocar a nadie más de su rol.
+                </p>
+                <form method="get" className="relative z-10 mb-3 flex gap-2">
+                  <input
+                    name="q"
+                    defaultValue={searchParams.q ?? ""}
+                    placeholder="Nombre, email o código (ej. SSI-001)"
+                    className="min-h-[40px] flex-1 text-sm"
+                  />
+                  <button type="submit" className="btn-hud" style={{ minHeight: 40, padding: "0 14px" }}>
+                    Buscar
+                  </button>
+                </form>
+                <UserViewOverridesEditor
+                  members={overrideMembers}
+                  roleDenied={roleDenied}
+                  overrides={overrides}
+                  action={setUserViewOverrideAsAdmin.bind(null, org.id)}
                 />
               </Panel>
             </>

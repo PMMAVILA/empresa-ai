@@ -1441,6 +1441,70 @@ el borrado final de esta pasada se ejecutaron por SQL impersonando la
 sesión real del control maestro (mismo camino que toma el botón,
 solo sin el diálogo), no por atajo alrededor de la autorización.
 
+## Control maestro — Parte C (excepciones de vista por usuario + código de agente)
+
+Pedido del usuario sobre la matriz de vistas por rol: en vez de tocar
+un rol entero, poder buscar a **una persona puntual** por nombre o
+por un código único y ajustarle sus vistas sin afectar a nadie más de
+su rol. Dos decisiones confirmadas en el camino: el rol sigue siendo
+la base (las excepciones van **encima**, no la reemplazan), y el
+"código único" —que no existía— se genera solo, segmentado como
+iniciales de la sede del agente + un correlativo (ej. `SSI-001`).
+
+**Código de agente** (`organization_members.agent_code`, migración
+0035): trigger `before insert` que arma `PREFIJO-000` — el prefijo
+son las iniciales de la sede (`locations.name`, hasta 3 palabras,
+sin conectores tipo "de/la/el") si la membresía tiene
+`default_location_id`, o las iniciales de la organización si no. El
+correlativo es secuencial por organización+sede. Se asigna **una
+sola vez** al crear la membresía — no se recalcula si la sede cambia
+después, para que un código ya compartido (ej. en un chat de
+WhatsApp) no "salte". `default_location_id` existía desde el Paso 27
+pero ninguna pantalla lo seteaba — el formulario "Sumar a alguien que
+ya tenga cuenta" del Núcleo ahora suma un selector de sede (solo si
+la organización tiene alguna cargada). **Bug real encontrado al
+verificar en vivo**: el backfill de los miembros ya existentes usaba
+`coalesce(initials_of(sede), initials_of(org))`, pero `initials_of`
+ya devuelve `'GEN'` internamente cuando no encuentra nada usable —
+nunca es `null` — así que el `coalesce` jamás caía al nombre de la
+organización y todo el mundo quedaba con `GEN-001`. Corregido con un
+`case` explícito (mismo branching que ya usaba el trigger, que sí
+estaba bien desde el vamos) en una migración de corrección aparte.
+
+**Excepciones por usuario** (`org_view_user_overrides`, migración
+0036): a diferencia de `org_view_permissions` (ausencia de fila =
+siempre permitido), acá la fila puede ir en cualquier sentido —
+`allowed=true` fuerza visible aunque el rol lo deniegue, `allowed=false`
+fuerza oculto aunque el rol lo permita; sin fila, hereda lo que diga
+el rol tal cual. `set_org_view_user_override` (mismo criterio de
+autorización que `set_org_view_permission`) rechaza si el objetivo es
+`owner` (nunca admite excepciones). `requireOrgView` (`lib/org.ts`)
+aplica las excepciones propias sobre el set de vistas denegadas por
+rol antes de decidir el redirect — mismo lugar donde ya vivía el
+enforcement de la Parte B, no un camino aparte.
+
+**Editor**: `components/UserViewOverridesEditor.tsx` — buscador (`?q=`
+por nombre, email o código, resuelto server-side, sin JS, mismo
+patrón que la búsqueda semántica de `/documents`) + un `<details>`
+colapsable por persona encontrada con un botón de 3 estados por vista
+(hereda → denegada → permitida → hereda — cada click ya trae el
+próximo estado calculado en el server, mismo truco que
+`ViewPermissionsEditor`/`DeleteButton`). Vive en `settings` (owner) y
+`admin/org/[id]` (control maestro), cada uno con su propia fuente de
+miembros — el owner ya podía leer a sus compañeros de organización
+vía RLS (migración 0004), sin necesitar una RPC nueva.
+
+Verificado en vivo: sede de prueba creada, miembro sumado desde el
+Núcleo con esa sede → `agent_code` salió `SSI-001` correcto; buscar
+por `SSI` en el editor encontró a la persona; el ciclo completo
+hereda→denegada→permitida→hereda confirmado en la base en cada paso
+(vía el formulario real — `requestSubmit()` sobre el propio `<form>`
+del navegador, no un atajo de servidor — y luego el resto del ciclo
+por SQL impersonando la sesión real, ya que el navegador de este
+entorno dejó de responder a mitad de la verificación); poner una
+excepción sobre el owner de la organización, rechazado por la RPC
+como se esperaba. `tsc`/`npm run build` limpios.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,

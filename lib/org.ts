@@ -55,14 +55,33 @@ export async function requireOrgView(orgId: string, viewKey: OrgSection) {
   let deniedViews: string[] = [];
 
   if (role && role !== "owner") {
-    const { data: denied } = await supabase
-      .from("org_view_permissions")
-      .select("view_key")
-      .eq("organization_id", orgId)
-      .eq("role", role);
-    deniedViews = (denied ?? []).map((d) => d.view_key);
+    // Control maestro Parte C: además de lo que diga el rol, se
+    // aplican las excepciones puntuales de esta persona
+    // (org_view_user_overrides) — allowed=true saca la vista del set
+    // denegado aunque el rol la deniegue, allowed=false la agrega
+    // aunque el rol la permita. La ausencia de excepción no cambia
+    // nada (hereda el rol tal cual).
+    const [{ data: roleDenied }, { data: myOverrides }] = await Promise.all([
+      supabase
+        .from("org_view_permissions")
+        .select("view_key")
+        .eq("organization_id", orgId)
+        .eq("role", role),
+      supabase
+        .from("org_view_user_overrides")
+        .select("view_key, allowed")
+        .eq("organization_id", orgId)
+        .eq("user_id", user.sub),
+    ]);
 
-    if (viewKey !== "nucleo" && deniedViews.includes(viewKey)) {
+    const denied = new Set((roleDenied ?? []).map((d) => d.view_key));
+    for (const o of myOverrides ?? []) {
+      if (o.allowed) denied.delete(o.view_key);
+      else denied.add(o.view_key);
+    }
+    deniedViews = [...denied];
+
+    if (viewKey !== "nucleo" && denied.has(viewKey)) {
       redirect(`/dashboard/org/${orgId}`);
     }
   }

@@ -2,9 +2,10 @@ import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel } from "@/components/Page";
-import { updateOrgPlan, deleteOrganization, setViewPermission } from "./actions";
+import { updateOrgPlan, deleteOrganization, setViewPermission, setUserViewOverride } from "./actions";
 import { DeleteButton } from "@/components/DeleteButton";
 import ViewPermissionsEditor from "@/components/ViewPermissionsEditor";
+import UserViewOverridesEditor, { type OverrideMember } from "@/components/UserViewOverridesEditor";
 import { PLAN_LIMITS, PLAN_LABELS, type Plan } from "@/lib/freemium/limits";
 
 function formatBytes(bytes: number): string {
@@ -31,7 +32,7 @@ function UsageBar({ used, limit, label }: { used: number; limit: number; label: 
 export default async function SettingsPage(
   props: {
     params: Promise<{ id: string }>;
-    searchParams: Promise<{ error?: string }>;
+    searchParams: Promise<{ error?: string; q?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;
@@ -77,6 +78,52 @@ export default async function SettingsPage(
         .eq("organization_id", params.id)
     : { data: [] as { role: string; view_key: string }[] };
   const denied = new Set((deniedRows ?? []).map((d) => `${d.role}:${d.view_key}`));
+
+  // Control maestro — Parte C: excepciones por usuario. roleDenied
+  // agrupa deniedRows por rol (para que el editor sepa qué hereda
+  // cada quien); overrideMembers son los miembros que coinciden con
+  // la búsqueda (?q=, resuelta acá mismo, sin JS — mismo patrón que
+  // /documents), sin el owner (nunca admite excepciones).
+  const q = (searchParams.q ?? "").trim().toLowerCase();
+  let overrideMembers: OverrideMember[] = [];
+  const roleDenied: Record<string, Set<string>> = {};
+  const overrides = new Map<string, boolean>();
+
+  if (isAdmin) {
+    for (const d of deniedRows ?? []) {
+      (roleDenied[d.role] ??= new Set()).add(d.view_key);
+    }
+
+    const { data: allMembers } = await supabase
+      .from("organization_members")
+      .select("user_id, role, agent_code, profiles(full_name, email)")
+      .eq("organization_id", params.id)
+      .neq("role", "owner");
+
+    overrideMembers = (allMembers ?? [])
+      .map((m: any) => ({
+        user_id: m.user_id,
+        role: m.role,
+        agent_code: m.agent_code,
+        full_name: m.profiles?.full_name ?? null,
+        email: m.profiles?.email ?? null,
+      }))
+      .filter(
+        (m) =>
+          !q ||
+          m.full_name?.toLowerCase().includes(q) ||
+          m.email?.toLowerCase().includes(q) ||
+          m.agent_code?.toLowerCase().includes(q)
+      );
+
+    const { data: overrideRows } = await supabase
+      .from("org_view_user_overrides")
+      .select("user_id, view_key, allowed")
+      .eq("organization_id", params.id);
+    for (const o of overrideRows ?? []) {
+      overrides.set(`${o.user_id}:${o.view_key}`, o.allowed);
+    }
+  }
 
   const plan = (org?.plan as Plan) ?? "free";
   const limits = PLAN_LIMITS[plan];
@@ -162,6 +209,32 @@ export default async function SettingsPage(
               <ViewPermissionsEditor
                 denied={denied}
                 action={setViewPermission.bind(null, params.id)}
+              />
+            </Panel>
+          )}
+
+          {isAdmin && (
+            <Panel title="Excepciones por usuario" icon="users">
+              <p className="row-s relative z-10 mb-2">
+                Buscá a una persona por nombre, email o código de agente y
+                ajustale vistas sin tocar a nadie más de su rol.
+              </p>
+              <form method="get" className="relative z-10 mb-3 flex gap-2">
+                <input
+                  name="q"
+                  defaultValue={searchParams.q ?? ""}
+                  placeholder="Nombre, email o código (ej. SSI-001)"
+                  className="min-h-[40px] flex-1 text-sm"
+                />
+                <button type="submit" className="btn-hud" style={{ minHeight: 40, padding: "0 14px" }}>
+                  Buscar
+                </button>
+              </form>
+              <UserViewOverridesEditor
+                members={overrideMembers}
+                roleDenied={roleDenied}
+                overrides={overrides}
+                action={setUserViewOverride.bind(null, params.id)}
               />
             </Panel>
           )}

@@ -8,11 +8,16 @@ export async function addMember(orgId: string, formData: FormData) {
   const supabase = await createClient();
   const email = formData.get("email") as string;
   const role = formData.get("role") as string;
+  // Control maestro Parte C: sede opcional (segmenta el código de
+  // agente) — "" del <select> cuando no hay sedes cargadas o se
+  // dejó "Sin sede asignada".
+  const locationId = (formData.get("location_id") as string) || null;
 
   const { error } = await supabase.rpc("add_organization_member", {
     org_id: orgId,
     member_email: email,
     member_role: role,
+    p_location_id: locationId,
   });
 
   if (error) {

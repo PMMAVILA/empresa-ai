@@ -107,3 +107,27 @@ export async function setViewPermissionAsAdmin(
 
   revalidatePath(`/admin/org/${orgId}`);
 }
+
+// Control maestro — Parte C: excepción de vista para UNA persona
+// puntual, encima de lo que diga su rol.
+export async function setUserViewOverrideAsAdmin(
+  orgId: string,
+  userId: string,
+  viewKey: string,
+  override: "allow" | "deny" | "inherit"
+) {
+  const { supabase } = await requirePlatformAdmin();
+
+  const { error } = await supabase.rpc("set_org_view_user_override", {
+    org_id: orgId,
+    target_user_id: userId,
+    p_view_key: viewKey,
+    override,
+  });
+
+  if (error) {
+    redirect(`/admin/org/${orgId}?error=` + encodeURIComponent(error.message));
+  }
+
+  revalidatePath(`/admin/org/${orgId}`);
+}
