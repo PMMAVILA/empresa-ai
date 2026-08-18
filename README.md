@@ -1524,6 +1524,28 @@ FK desde la migración 0032 — tiene que sobrevivir). Arreglado en
 (sede, cliente, producto y tarea sembrados) — `hard_delete_organization`
 corrió sin errores y las 5 tablas quedaron en cero.
 
+**"Ver por dentro" también en organizaciones dadas de baja** (pedido
+del usuario): antes solo estaba disponible para organizaciones
+activas — `admin_join_organization` igual insertaba la membresía
+`viewer`, pero la policy `select` de `organizations` exigía
+`deleted_at is null` para cualquiera, así que el control maestro
+terminaba rebotando a `/dashboard` después de "unirse". Migración
+`0039_admin_view_archived_orgs.sql`: la policy ahora permite
+`deleted_at is not null` específicamente cuando quien mira es
+`is_platform_admin()` — un owner/miembro normal de una organización
+archivada sigue sin poder verla, solo se relaja para el control
+maestro que ya se unió como viewer. El botón pasa a estar siempre
+visible en `/admin/org/[id]` (antes solo si `!org.deleted_at`); en la
+tabla de `/admin` las filas archivadas ganan "Gestionar" y "Ver por
+dentro" (antes esas filas ni siquiera tenían link a
+`/admin/org/[id]`). Sirve para inspeccionar los datos de una
+organización antes de decidir restaurarla o eliminarla
+permanentemente. Verificado en vivo por SQL impersonando ambas
+sesiones: el control maestro pasa a ver la organización archivada
+después de unirse; un owner regular de esa misma organización (no
+control maestro) sigue sin poder verla — la relajación es exclusiva
+del control maestro, no general.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,

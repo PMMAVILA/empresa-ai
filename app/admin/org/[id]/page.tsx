@@ -145,14 +145,20 @@ export default async function AdminOrgDetailPage(props: {
         </div>
 
         <div className="flex flex-col gap-4">
+          {/* "Ver por dentro" funciona también en organizaciones dadas
+              de baja (pedido del usuario) — sirve para inspeccionar
+              los datos antes de decidir restaurar o eliminar
+              permanentemente. Solo se restringe la matriz de vistas y
+              las excepciones por usuario a organizaciones activas: no
+              tiene sentido editar permisos de algo archivado. */}
+          <form action={joinOrgFromDetail.bind(null, org.id)} className="relative z-10">
+            <button type="submit" className="btn-hud w-full">
+              Ver por dentro (unirme como viewer)
+            </button>
+          </form>
+
           {!org.deleted_at && (
             <>
-              <form action={joinOrgFromDetail.bind(null, org.id)} className="relative z-10">
-                <button type="submit" className="btn-hud w-full">
-                  Ver por dentro (unirme como viewer)
-                </button>
-              </form>
-
               <Panel title="Vistas aprobadas por rol" icon="layout">
                 <p className="row-s relative z-10 mb-2">
                   Tildado = puede ver esa sección. El owner siempre ve todo.

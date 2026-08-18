@@ -74,6 +74,22 @@ export default async function AdminPage(props: {
                       <div className="flex flex-wrap gap-2">
                         {org.deleted_at ? (
                           <>
+                            <Link
+                              href={`/admin/org/${org.id}`}
+                              className="btn-hud no-underline"
+                              style={{ minHeight: 32, padding: "0 12px" }}
+                            >
+                              Gestionar
+                            </Link>
+                            {/* Pedido del usuario: también se puede ver
+                                por dentro una organización dada de
+                                baja, para inspeccionar sus datos antes
+                                de restaurarla o borrarla de verdad. */}
+                            <form action={joinOrgAsAdmin.bind(null, org.id)}>
+                              <button type="submit" className="btn-hud" style={{ minHeight: 32, padding: "0 12px" }}>
+                                Ver por dentro
+                              </button>
+                            </form>
                             <form action={restoreOrg.bind(null, org.id)}>
                               <button type="submit" className="btn-hud" style={{ minHeight: 32, padding: "0 12px" }}>
                                 Restaurar
