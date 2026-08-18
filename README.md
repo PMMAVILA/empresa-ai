@@ -1379,6 +1379,23 @@ control maestro arma un negocio él mismo, ej. en una llamada, sin
 pasar por el onboarding con IA) y el botón de borrado permanente
 (solo visible sobre organizaciones ya archivadas).
 
+**Rediseño del panel** (reportado por el usuario: "se va con el tema
+antiguo" — las 5 pantallas de `/admin` habían quedado en el Tailwind
+por defecto, gris sobre blanco, sin relación con el resto de la app):
+`components/AdminShell.tsx` (nuevo) replica el mismo esqueleto de
+`OrgShell` — riel de navegación, barra superior, capa de ambiente —
+pero con acento `--spark` (rojo) en vez de `--amber`: distingue a
+simple vista "esto es plataforma completa" de "esto es una
+organización". Reemplaza a `AdminNav.tsx` (borrado). Las 5 páginas
+(`/admin`, `/admin/org/[id]`, `/admin/users`, `/admin/users/[id]`,
+`/admin/tasks`) pasan a usar los mismos componentes que ya usa el
+resto del dashboard (`Panel`/`PageHead`/`ErrorBanner`/`Empty` de
+`components/Page.tsx`, `Field`, clases `btn-hud`/`rows`/`row`/`chip`/
+`label`) en vez de tablas y botones `border rounded` sueltos.
+`ViewPermissionsEditor` también se restiló: el checkbox tildado pasa
+de fondo negro sólido a el mismo gradiente ámbar que usa
+`btn-hud-primary` en el resto de la app.
+
 **Gestión de usuarios** (`/admin/users`, `/admin/users/[id]`): primer
 uso legítimo de `lib/supabase/service.ts` fuera del webhook de
 WhatsApp — invitar (`auth.admin.inviteUserByEmail`, la persona pone

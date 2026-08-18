@@ -48,9 +48,9 @@ export default function ViewPermissionsEditor({
       <table className="w-full text-xs">
         <thead>
           <tr>
-            <th className="text-left font-normal text-gray-500 pb-2">Vista</th>
+            <th className="label text-left pb-2 font-normal">Vista</th>
             {ROLES.map((r) => (
-              <th key={r} className="font-normal text-gray-500 pb-2 px-1">
+              <th key={r} className="label pb-2 px-1 font-normal">
                 {ROLE_LABELS[r]}
               </th>
             ))}
@@ -58,7 +58,7 @@ export default function ViewPermissionsEditor({
         </thead>
         <tbody>
           {VIEWS.map((v) => (
-            <tr key={v.key} className="border-t">
+            <tr key={v.key} style={{ borderTop: "1px solid rgba(255,176,32,.07)" }}>
               <td className="py-1.5 pr-2">{v.label}</td>
               {ROLES.map((r) => {
                 const isDenied = denied.has(`${r}:${v.key}`);
@@ -68,11 +68,21 @@ export default function ViewPermissionsEditor({
                       <button
                         type="submit"
                         aria-label={`${isDenied ? "Permitir" : "Denegar"} ${v.label} para ${ROLE_LABELS[r]}`}
-                        className="h-6 w-6 rounded border"
-                        style={{
-                          background: isDenied ? "transparent" : "#000",
-                          color: "#fff",
-                        }}
+                        className="h-6 w-6 rounded-md transition-colors"
+                        style={
+                          isDenied
+                            ? {
+                                background: "transparent",
+                                border: "1px solid var(--line-lit)",
+                                color: "var(--ink-3)",
+                              }
+                            : {
+                                background: "linear-gradient(135deg, var(--amber), var(--orange))",
+                                border: "1px solid transparent",
+                                color: "#2a1400",
+                                boxShadow: "0 0 10px rgba(255,176,32,.35)",
+                              }
+                        }
                       >
                         {isDenied ? "" : "✓"}
                       </button>

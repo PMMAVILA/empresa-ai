@@ -1,4 +1,7 @@
 import Link from "next/link";
+import AdminShell from "@/components/AdminShell";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
+import Field from "@/components/Field";
 import { requirePlatformAdmin } from "@/lib/admin";
 import { DeleteButton } from "@/components/DeleteButton";
 import {
@@ -38,12 +41,12 @@ export default async function AdminUserDetailPage(props: {
 
   if (!user) {
     return (
-      <main className="min-h-screen flex flex-col items-center gap-4 px-6 py-10">
-        <Link href="/admin/users" className="text-xs underline text-gray-500">
+      <AdminShell active="users">
+        <Link href="/admin/users" className="row-s no-underline">
           ← Usuarios
         </Link>
-        <p className="text-sm text-gray-500">Ese usuario no existe.</p>
-      </main>
+        <Empty>Ese usuario no existe.</Empty>
+      </AdminShell>
     );
   }
 
@@ -52,118 +55,119 @@ export default async function AdminUserDetailPage(props: {
   const otherOrgs = (allOrgs ?? []).filter((o: any) => !o.deleted_at && !memberOrgIds.has(o.id));
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href="/admin/users" className="text-xs underline text-gray-500">
-          ← Usuarios
-        </Link>
-        <h1 className="text-xl font-semibold">
-          {user.email}
-          {banned && <span className="ml-2 text-sm text-red-600">(dado de baja)</span>}
-        </h1>
-      </div>
+    <AdminShell active="users">
+      <Link href="/admin/users" className="row-s no-underline">
+        ← Usuarios
+      </Link>
+      <PageHead
+        title={user.email}
+        description={banned ? "Dado de baja" : undefined}
+      />
+      <ErrorBanner message={searchParams.error} />
 
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">{searchParams.error}</p>
-      )}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="flex flex-col gap-4">
+          <Panel title="Nombre" icon="users">
+            <form
+              action={updateUserName.bind(null, params.id)}
+              className="relative z-10 flex flex-col gap-2"
+            >
+              <Field label="Nombre completo" name="full_name" defaultValue={user.full_name ?? ""} />
+              <button type="submit" className="btn-hud btn-hud-primary mt-1">
+                Guardar nombre
+              </button>
+            </form>
+          </Panel>
 
-      <div className="w-full max-w-md flex flex-col gap-4">
-        <form
-          action={updateUserName.bind(null, params.id)}
-          className="border rounded-lg p-4 flex flex-col gap-2"
-        >
-          <label className="text-xs text-gray-500" htmlFor="full_name">
-            Nombre
-          </label>
-          <input
-            id="full_name"
-            name="full_name"
-            defaultValue={user.full_name ?? ""}
-            className="border rounded px-3 py-2 text-sm"
-          />
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm mt-1">
-            Guardar nombre
-          </button>
-        </form>
+          <Panel title={`Organizaciones (${(memberships ?? []).length})`} icon="shield">
+            <div className="relative z-10 rows">
+              {(memberships ?? []).map((m: any) => (
+                <div key={m.organization_id} className="row">
+                  <div className="row-main">
+                    <div className="row-t">{m.org_name}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <form
+                      action={setMemberRoleFromForm.bind(null, params.id, m.organization_id)}
+                      className="flex items-center gap-1.5"
+                    >
+                      <select name="role" defaultValue={m.role} className="min-h-[36px] text-xs">
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_LABELS[r]}
+                          </option>
+                        ))}
+                      </select>
+                      <button type="submit" className="icon-btn" style={{ width: 36, height: 36 }} aria-label="Guardar rol">
+                        ✓
+                      </button>
+                    </form>
+                    <DeleteButton
+                      action={removeMemberFromOrgAsAdmin.bind(null, params.id, m.organization_id)}
+                      confirmText={`¿Sacar a ${user.email} de "${m.org_name}"?`}
+                      label="Sacar"
+                      compact
+                    />
+                  </div>
+                </div>
+              ))}
+              {(memberships ?? []).length === 0 && (
+                <Empty>No pertenece a ninguna organización.</Empty>
+              )}
+            </div>
 
-        <div className="border rounded-lg p-4 flex flex-col gap-3">
-          <h2 className="text-xs text-gray-500 font-semibold">
-            Organizaciones ({(memberships ?? []).length})
-          </h2>
-          {(memberships ?? []).map((m: any) => (
-            <div key={m.organization_id} className="flex items-center justify-between gap-2">
-              <span className="text-sm">{m.org_name}</span>
-              <div className="flex items-center gap-2">
-                <form
-                  action={setMemberRoleFromForm.bind(null, params.id, m.organization_id)}
-                  className="flex items-center gap-1"
-                >
-                  <select name="role" defaultValue={m.role} className="border rounded px-2 py-1 text-xs">
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_LABELS[r]}
-                      </option>
-                    ))}
-                  </select>
-                  <button type="submit" className="border rounded px-2 py-1 text-xs">
-                    ✓
+            {otherOrgs.length > 0 && (
+              <form
+                action={addMemberAsAdmin.bind(null, params.id)}
+                className="relative z-10 mt-3 flex flex-col gap-2 pt-3"
+                style={{ borderTop: "1px solid var(--line)" }}
+              >
+                <label className="label">Sumar a una organización</label>
+                <select name="org_id" required defaultValue="" className="min-h-[40px] text-xs">
+                  <option value="" disabled>
+                    -- elegí una organización --
+                  </option>
+                  {otherOrgs.map((o: any) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+                <select name="role" defaultValue="employee" className="min-h-[40px] text-xs">
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="btn-hud">
+                  Agregar
+                </button>
+              </form>
+            )}
+          </Panel>
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <Panel title="Zona de peligro" icon="alert">
+            <div className="relative z-10">
+              {banned ? (
+                <form action={reactivateUser.bind(null, params.id)}>
+                  <button type="submit" className="btn-hud w-full">
+                    Reactivar cuenta
                   </button>
                 </form>
+              ) : (
                 <DeleteButton
-                  action={removeMemberFromOrgAsAdmin.bind(null, params.id, m.organization_id)}
-                  confirmText={`¿Sacar a ${user.email} de "${m.org_name}"?`}
-                  label="Sacar"
-                  compact
+                  action={banUser.bind(null, params.id)}
+                  confirmText={`¿Dar de baja a ${user.email}? No va a poder iniciar sesión hasta que lo reactives — no se borra ningún dato.`}
+                  label="Dar de baja"
                 />
-              </div>
+              )}
             </div>
-          ))}
-          {(memberships ?? []).length === 0 && (
-            <p className="text-xs text-gray-500">No pertenece a ninguna organización.</p>
-          )}
-
-          {otherOrgs.length > 0 && (
-            <form action={addMemberAsAdmin.bind(null, params.id)} className="flex flex-col gap-2 border-t pt-3">
-              <label className="text-xs text-gray-500">Sumar a una organización</label>
-              <select name="org_id" required className="border rounded px-2 py-1 text-xs">
-                <option value="">-- elegí una organización --</option>
-                {otherOrgs.map((o: any) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-              <select name="role" defaultValue="employee" className="border rounded px-2 py-1 text-xs">
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </select>
-              <button type="submit" className="border rounded px-3 py-2 text-sm">
-                Agregar
-              </button>
-            </form>
-          )}
-        </div>
-
-        <div className="border border-red-300 rounded-lg p-4 flex flex-col gap-2">
-          <h2 className="text-xs text-red-600 font-semibold">Zona de peligro</h2>
-          {banned ? (
-            <form action={reactivateUser.bind(null, params.id)}>
-              <button type="submit" className="border rounded px-3 py-2 text-sm w-full">
-                Reactivar cuenta
-              </button>
-            </form>
-          ) : (
-            <DeleteButton
-              action={banUser.bind(null, params.id)}
-              confirmText={`¿Dar de baja a ${user.email}? No va a poder iniciar sesión hasta que lo reactives — no se borra ningún dato.`}
-              label="Dar de baja"
-            />
-          )}
+          </Panel>
         </div>
       </div>
-    </main>
+    </AdminShell>
   );
 }

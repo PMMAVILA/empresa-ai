@@ -1,5 +1,7 @@
 import Link from "next/link";
-import AdminNav from "@/components/AdminNav";
+import AdminShell from "@/components/AdminShell";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
+import { Icon } from "@/components/Icon";
 import { requirePlatformAdmin } from "@/lib/admin";
 import { DeleteButton } from "@/components/DeleteButton";
 import {
@@ -28,110 +30,114 @@ export default async function AdminPage(props: {
   const { data: orgs } = await supabase.rpc("admin_list_organizations");
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-4xl flex flex-col gap-1 text-center">
-        <h1 className="text-xl font-semibold">Control maestro</h1>
-        <p className="text-xs text-gray-500">
-          Todas las organizaciones de la plataforma. Solo vos ves esta pantalla.
-        </p>
+    <AdminShell active="orgs">
+      <PageHead
+        title="ORGANIZACIONES"
+        description="Todas las organizaciones de la plataforma. Solo vos ves esta pantalla."
+      />
+      <ErrorBanner message={searchParams.error} />
+
+      <div className="flex flex-col gap-4">
+        <Panel title={`Organizaciones (${(orgs ?? []).length})`} icon="shield">
+          <div className="relative z-10 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left">
+                  <th className="label pb-2 font-normal">Nombre</th>
+                  <th className="label pb-2 font-normal">Plan</th>
+                  <th className="label pb-2 font-normal">Creada</th>
+                  <th className="label pb-2 font-normal">Archivada</th>
+                  <th className="label pb-2 font-normal">Miembros</th>
+                  <th className="label pb-2 font-normal">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(orgs ?? []).map((org: any) => (
+                  <tr
+                    key={org.id}
+                    style={{
+                      borderTop: "1px solid rgba(255,176,32,.07)",
+                      opacity: org.deleted_at ? 0.55 : 1,
+                    }}
+                  >
+                    <td className="py-2 pr-2 font-medium">
+                      {org.name}
+                      {org.business_type && (
+                        <div className="row-s font-normal">{org.business_type}</div>
+                      )}
+                    </td>
+                    <td className="py-2 pr-2">{org.plan}</td>
+                    <td className="py-2 pr-2">{fecha(org.created_at)}</td>
+                    <td className="py-2 pr-2">{fecha(org.deleted_at)}</td>
+                    <td className="py-2 pr-2">{org.member_count}</td>
+                    <td className="py-2">
+                      <div className="flex flex-wrap gap-2">
+                        {org.deleted_at ? (
+                          <>
+                            <form action={restoreOrg.bind(null, org.id)}>
+                              <button type="submit" className="btn-hud" style={{ minHeight: 32, padding: "0 12px" }}>
+                                Restaurar
+                              </button>
+                            </form>
+                            <DeleteButton
+                              action={hardDeleteOrgAsAdmin.bind(null, org.id)}
+                              confirmText={`¿Eliminar PERMANENTEMENTE "${org.name}"? Esto SÍ borra todo de verdad — no se puede deshacer ni restaurar.`}
+                              label="Eliminar permanentemente"
+                              compact
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <Link
+                              href={`/admin/org/${org.id}`}
+                              className="btn-hud no-underline"
+                              style={{ minHeight: 32, padding: "0 12px" }}
+                            >
+                              Gestionar
+                            </Link>
+                            <form action={joinOrgAsAdmin.bind(null, org.id)}>
+                              <button type="submit" className="btn-hud" style={{ minHeight: 32, padding: "0 12px" }}>
+                                Ver por dentro
+                              </button>
+                            </form>
+                            <DeleteButton
+                              action={deleteOrgAsAdmin.bind(null, org.id)}
+                              confirmText={`¿Eliminar "${org.name}"? Deja de ser visible para su equipo — no se pierde información, se puede restaurar acá mismo.`}
+                              label="Eliminar"
+                              compact
+                            />
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {(orgs ?? []).length === 0 && <Empty>Todavía no hay organizaciones.</Empty>}
+          </div>
+        </Panel>
+
+        <Panel title="Crear organización directo" icon="bolt">
+          <p className="row-s relative z-10 mb-3">
+            Sin pasar por el onboarding con IA — se crea sin owner, asignalo
+            después desde Usuarios.
+          </p>
+          <form action={createOrgAsAdmin} className="relative z-10 flex flex-col gap-2 sm:flex-row">
+            <input
+              name="name"
+              placeholder="Nombre de la organización"
+              required
+              className="min-h-[44px] flex-1 text-sm"
+            />
+            <button type="submit" className="btn-hud btn-hud-primary">
+              <Icon name="bolt" size={15} />
+              Crear
+            </button>
+          </form>
+        </Panel>
       </div>
-
-      <AdminNav active="orgs" />
-
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-4xl text-center">{searchParams.error}</p>
-      )}
-
-      <div className="w-full max-w-4xl overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-left text-gray-500">
-              <th className="pb-2">Nombre</th>
-              <th className="pb-2">Plan</th>
-              <th className="pb-2">Creada</th>
-              <th className="pb-2">Archivada</th>
-              <th className="pb-2">Miembros</th>
-              <th className="pb-2">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(orgs ?? []).map((org: any) => (
-              <tr key={org.id} className="border-t" style={org.deleted_at ? { opacity: 0.6 } : undefined}>
-                <td className="py-2 pr-2 font-medium">
-                  {org.name}
-                  {org.business_type && (
-                    <div className="text-[11px] font-normal text-gray-500">{org.business_type}</div>
-                  )}
-                </td>
-                <td className="py-2 pr-2">{org.plan}</td>
-                <td className="py-2 pr-2">{fecha(org.created_at)}</td>
-                <td className="py-2 pr-2">{fecha(org.deleted_at)}</td>
-                <td className="py-2 pr-2">{org.member_count}</td>
-                <td className="py-2">
-                  <div className="flex flex-wrap gap-2">
-                    {org.deleted_at ? (
-                      <>
-                        <form action={restoreOrg.bind(null, org.id)}>
-                          <button type="submit" className="border rounded px-2 py-1">
-                            Restaurar
-                          </button>
-                        </form>
-                        <DeleteButton
-                          action={hardDeleteOrgAsAdmin.bind(null, org.id)}
-                          confirmText={`¿Eliminar PERMANENTEMENTE "${org.name}"? Esto SÍ borra todo de verdad — no se puede deshacer ni restaurar.`}
-                          label="Eliminar permanentemente"
-                          compact
-                        />
-                      </>
-                    ) : (
-                      <>
-                        <Link href={`/admin/org/${org.id}`} className="border rounded px-2 py-1 no-underline">
-                          Gestionar
-                        </Link>
-                        <form action={joinOrgAsAdmin.bind(null, org.id)}>
-                          <button type="submit" className="border rounded px-2 py-1">
-                            Ver por dentro
-                          </button>
-                        </form>
-                        <DeleteButton
-                          action={deleteOrgAsAdmin.bind(null, org.id)}
-                          confirmText={`¿Eliminar "${org.name}"? Deja de ser visible para su equipo — no se pierde información, se puede restaurar acá mismo.`}
-                          label="Eliminar"
-                          compact
-                        />
-                      </>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {(orgs ?? []).length === 0 && (
-          <p className="text-xs text-gray-500 text-center py-4">Todavía no hay organizaciones.</p>
-        )}
-      </div>
-
-      <details className="w-full max-w-4xl border-t pt-4">
-        <summary className="text-xs text-gray-500 cursor-pointer">
-          Crear organización directo (sin pasar por el onboarding con IA)
-        </summary>
-        <form action={createOrgAsAdmin} className="mt-3 flex gap-2 max-w-md">
-          <input
-            name="name"
-            placeholder="Nombre de la organización"
-            required
-            className="border rounded px-3 py-2 text-sm flex-1"
-          />
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm">
-            Crear
-          </button>
-        </form>
-        <p className="mt-1 text-[11px] text-gray-500">
-          Se crea sin owner — asignalo después desde Usuarios.
-        </p>
-      </details>
-    </main>
+    </AdminShell>
   );
 }

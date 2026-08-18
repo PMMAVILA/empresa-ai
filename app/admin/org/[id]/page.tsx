@@ -1,4 +1,7 @@
 import Link from "next/link";
+import AdminShell from "@/components/AdminShell";
+import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
+import Field from "@/components/Field";
 import { requirePlatformAdmin } from "@/lib/admin";
 import { DeleteButton } from "@/components/DeleteButton";
 import ViewPermissionsEditor from "@/components/ViewPermissionsEditor";
@@ -37,12 +40,12 @@ export default async function AdminOrgDetailPage(props: {
 
   if (!org) {
     return (
-      <main className="min-h-screen flex flex-col items-center gap-4 px-6 py-10">
-        <Link href="/admin" className="text-xs underline text-gray-500">
-          ← Control maestro
+      <AdminShell active="orgs">
+        <Link href="/admin" className="row-s no-underline">
+          ← Organizaciones
         </Link>
-        <p className="text-sm text-gray-500">Esa organización no existe.</p>
-      </main>
+        <Empty>Esa organización no existe.</Empty>
+      </AdminShell>
     );
   }
 
@@ -53,107 +56,110 @@ export default async function AdminOrgDetailPage(props: {
   const denied = new Set<string>((deniedRows ?? []).map((d: any) => `${d.role}:${d.view_key}`));
 
   return (
-    <main className="min-h-screen flex flex-col items-center gap-6 px-6 py-10">
-      <div className="w-full max-w-md flex flex-col gap-1 text-center">
-        <Link href="/admin" className="text-xs underline text-gray-500">
-          ← Control maestro
-        </Link>
-        <h1 className="text-xl font-semibold">
-          {org.name}
-          {org.deleted_at && <span className="ml-2 text-sm text-red-600">(eliminada)</span>}
-        </h1>
-        <p className="text-xs text-gray-500">{org.business_type ?? "sin rubro"}</p>
-      </div>
+    <AdminShell active="orgs">
+      <Link href="/admin" className="row-s no-underline">
+        ← Organizaciones
+      </Link>
+      <PageHead
+        title={org.name}
+        description={
+          (org.business_type ?? "sin rubro") + (org.deleted_at ? " · eliminada" : "")
+        }
+      />
+      <ErrorBanner message={searchParams.error} />
 
-      {searchParams.error && (
-        <p className="text-sm text-red-600 max-w-md text-center">{searchParams.error}</p>
-      )}
-
-      <div className="w-full max-w-md flex flex-col gap-4">
-        <form
-          action={updateOrgPlanAsAdmin.bind(null, org.id)}
-          className="border rounded-lg p-4 flex flex-col gap-2"
-        >
-          <label className="text-xs text-gray-500" htmlFor="plan">
-            Plan contratado
-          </label>
-          <select id="plan" name="plan" defaultValue={org.plan} className="border rounded px-3 py-2 text-sm">
-            {(Object.keys(PLAN_LABELS) as Plan[]).map((p) => (
-              <option key={p} value={p}>
-                {PLAN_LABELS[p]}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="bg-black text-white rounded px-3 py-2 text-sm mt-2">
-            Guardar plan
-          </button>
-        </form>
-
-        <div className="border rounded-lg p-4 flex flex-col gap-3">
-          <h2 className="text-xs text-gray-500 font-semibold">Equipo ({(members ?? []).length})</h2>
-          {(members ?? []).map((m: any) => (
-            <div key={m.member_id} className="flex items-center justify-between gap-2">
-              <div className="flex flex-col">
-                <span className="text-sm">{m.full_name || m.email}</span>
-                <span className="text-xs text-gray-500">
-                  {m.email} · {ROLE_LABELS[m.role] ?? m.role}
-                </span>
-              </div>
-              <DeleteButton
-                action={removeMemberAsAdmin.bind(null, org.id, m.user_id)}
-                confirmText={`¿Sacar a ${m.full_name || m.email} de "${org.name}"?`}
-                label="Sacar"
-                compact
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="flex flex-col gap-4">
+          <Panel title="Plan contratado" icon="layout">
+            <form
+              action={updateOrgPlanAsAdmin.bind(null, org.id)}
+              className="relative z-10 flex flex-col gap-3"
+            >
+              <Field
+                label="Plan"
+                name="plan"
+                defaultValue={org.plan}
+                options={(Object.keys(PLAN_LABELS) as Plan[]).map((p) => ({
+                  value: p,
+                  label: PLAN_LABELS[p],
+                }))}
               />
-            </div>
-          ))}
-        </div>
-
-        {!org.deleted_at && (
-          <>
-            <form action={joinOrgFromDetail.bind(null, org.id)}>
-              <button type="submit" className="border rounded px-3 py-2 text-sm w-full">
-                Ver por dentro (unirme como viewer)
+              <button type="submit" className="btn-hud btn-hud-primary mt-1">
+                Guardar plan
               </button>
             </form>
+          </Panel>
 
-            <div className="border rounded-lg p-4 flex flex-col gap-3">
-              <h2 className="text-xs text-gray-500 font-semibold">Vistas aprobadas por rol</h2>
-              <p className="text-xs text-gray-500">
-                Tildado = puede ver esa sección. `owner` siempre ve todo.
-              </p>
-              <ViewPermissionsEditor
-                denied={denied}
-                action={setViewPermissionAsAdmin.bind(null, org.id)}
-              />
+          <Panel title={`Equipo (${(members ?? []).length})`} icon="users">
+            <div className="relative z-10 rows">
+              {(members ?? []).map((m: any) => (
+                <div key={m.member_id} className="row">
+                  <div className="row-main">
+                    <div className="row-t">{m.full_name || m.email}</div>
+                    <div className="row-s">
+                      {m.email} · {ROLE_LABELS[m.role] ?? m.role}
+                    </div>
+                  </div>
+                  <DeleteButton
+                    action={removeMemberAsAdmin.bind(null, org.id, m.user_id)}
+                    confirmText={`¿Sacar a ${m.full_name || m.email} de "${org.name}"?`}
+                    label="Sacar"
+                    compact
+                  />
+                </div>
+              ))}
+              {(members ?? []).length === 0 && <Empty>Sin miembros todavía.</Empty>}
             </div>
-          </>
-        )}
+          </Panel>
+        </div>
 
-        <div className="border border-red-300 rounded-lg p-4 flex flex-col gap-2">
-          <h2 className="text-xs text-red-600 font-semibold">Zona de peligro</h2>
-          {org.deleted_at ? (
+        <div className="flex flex-col gap-4">
+          {!org.deleted_at && (
             <>
-              <form action={restoreOrgFromDetail.bind(null, org.id)}>
-                <button type="submit" className="border rounded px-3 py-2 text-sm w-full">
-                  Restaurar organización
+              <form action={joinOrgFromDetail.bind(null, org.id)} className="relative z-10">
+                <button type="submit" className="btn-hud w-full">
+                  Ver por dentro (unirme como viewer)
                 </button>
               </form>
-              <DeleteButton
-                action={hardDeleteOrgFromDetail.bind(null, org.id)}
-                confirmText={`¿Eliminar PERMANENTEMENTE "${org.name}"? Esto SÍ borra todo de verdad — no se puede deshacer ni restaurar.`}
-                label="Eliminar permanentemente"
-              />
+
+              <Panel title="Vistas aprobadas por rol" icon="layout">
+                <p className="row-s relative z-10 mb-2">
+                  Tildado = puede ver esa sección. El owner siempre ve todo.
+                </p>
+                <ViewPermissionsEditor
+                  denied={denied}
+                  action={setViewPermissionAsAdmin.bind(null, org.id)}
+                />
+              </Panel>
             </>
-          ) : (
-            <DeleteButton
-              action={deleteOrgFromDetail.bind(null, org.id)}
-              confirmText={`¿Eliminar "${org.name}"? No se pierde información, se puede restaurar acá mismo.`}
-              label="Eliminar organización"
-            />
           )}
+
+          <Panel title="Zona de peligro" icon="alert">
+            <div className="relative z-10 flex flex-col gap-2">
+              {org.deleted_at ? (
+                <>
+                  <form action={restoreOrgFromDetail.bind(null, org.id)}>
+                    <button type="submit" className="btn-hud w-full">
+                      Restaurar organización
+                    </button>
+                  </form>
+                  <DeleteButton
+                    action={hardDeleteOrgFromDetail.bind(null, org.id)}
+                    confirmText={`¿Eliminar PERMANENTEMENTE "${org.name}"? Esto SÍ borra todo de verdad — no se puede deshacer ni restaurar.`}
+                    label="Eliminar permanentemente"
+                  />
+                </>
+              ) : (
+                <DeleteButton
+                  action={deleteOrgFromDetail.bind(null, org.id)}
+                  confirmText={`¿Eliminar "${org.name}"? No se pierde información, se puede restaurar acá mismo.`}
+                  label="Eliminar organización"
+                />
+              )}
+            </div>
+          </Panel>
         </div>
       </div>
-    </main>
+    </AdminShell>
   );
 }
