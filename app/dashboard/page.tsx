@@ -14,13 +14,15 @@ export default async function DashboardPage() {
     redirect("/auth/login");
   }
 
-  const [{ data: rawMemberships }, { data: isPlatformAdmin }] = await Promise.all([
-    supabase
-      .from("organization_members")
-      .select("role, organizations(id, name)")
-      .eq("user_id", user.sub),
-    supabase.rpc("am_i_platform_admin"),
-  ]);
+  const [{ data: rawMemberships }, { data: isPlatformAdmin }, { data: pendingRequests }] =
+    await Promise.all([
+      supabase
+        .from("organization_members")
+        .select("role, organizations(id, name)")
+        .eq("user_id", user.sub),
+      supabase.rpc("am_i_platform_admin"),
+      supabase.rpc("my_pending_owner_requests"),
+    ]);
 
   // Bug real encontrado en vivo al agregar soft-delete de organizaciones
   // (control maestro, ver README): la fila de organization_members
@@ -29,14 +31,21 @@ export default async function DashboardPage() {
   // organizations ahora exige deleted_at is null. Sin este filtro, el
   // .map() de abajo explotaba con "Cannot read properties of null".
   const memberships = (rawMemberships ?? []).filter((m) => m.organizations);
+  const isOwnerAnywhere = memberships.some((m: any) => m.role === "owner");
+  const hasPendingRequest = (pendingRequests ?? []).length > 0;
 
   // Bug real reportado por el usuario: "Empezar con IA" es a propósito
   // "solo la primera vez" (ver más abajo), pero el control maestro
   // termina con membresías por diseño (se une a organizaciones ajenas
   // para verlas por dentro — Parte A del control maestro) sin que eso
   // signifique que ya tiene SU propio negocio armado. Para ese perfil,
-  // el onboarding con IA queda siempre disponible.
-  const showAiOnboarding = memberships.length === 0 || !!isPlatformAdmin;
+  // y para cualquiera que ya sea owner de otra organización (puede
+  // querer arrancar un segundo negocio), el onboarding con IA queda
+  // siempre disponible. Para alguien sin ninguna organización todavía,
+  // se oculta mientras tenga una solicitud pendiente — para no
+  // acumular pedidos duplicados (ver bug de "el panochon" x6).
+  const showAiOnboarding =
+    !!isPlatformAdmin || isOwnerAnywhere || (memberships.length === 0 && !hasPendingRequest);
 
   return (
     <>
@@ -66,6 +75,17 @@ export default async function DashboardPage() {
             <span className="label flex-1">Mis organizaciones</span>
           </header>
 
+          {hasPendingRequest && (
+            <div className="relative z-10 mb-3 flex flex-col gap-1 rounded-lg border px-3 py-2.5 text-sm" style={{ borderColor: "rgba(255,176,32,.35)", background: "rgba(255,176,32,.08)" }}>
+              {(pendingRequests ?? []).map((r: any) => (
+                <p key={r.request_id}>
+                  Tu negocio <strong>"{r.org_name}"</strong> está esperando la
+                  aprobación de un control maestro de la plataforma.
+                </p>
+              ))}
+            </div>
+          )}
+
           {memberships.length > 0 ? (
             <div className="rows">
               {memberships.map((m: any) => (
@@ -82,11 +102,11 @@ export default async function DashboardPage() {
                 </Link>
               ))}
             </div>
-          ) : (
+          ) : !hasPendingRequest ? (
             <p className="relative z-10 py-3 text-sm" style={{ color: "var(--ink-3)" }}>
               Todavía no tenés ninguna organización.
             </p>
-          )}
+          ) : null}
 
           {showAiOnboarding && (
             // Onboarding conversacional (sección 35 de la spec): "no

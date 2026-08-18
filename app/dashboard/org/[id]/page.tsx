@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Board, { type BoardItem } from "@/components/Board";
 import { TrendChart } from "@/components/TrendChart";
@@ -20,23 +19,7 @@ export default async function NucleoPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const user = data?.claims;
-
-  if (!user) {
-    redirect("/auth/login");
-  }
-
-  const { data: org } = await supabase
-    .from("organizations")
-    .select("id, name")
-    .eq("id", params.id)
-    .single();
-
-  if (!org) {
-    redirect("/dashboard");
-  }
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "nucleo");
 
   // Paso 17-18: agregados de transacciones. Volumen chico (negocio real
   // recién empezando) — se trae todo y se agrega acá en vez de sumar
@@ -352,7 +335,7 @@ export default async function NucleoPage(
   ];
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="nucleo" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="nucleo" email={user.email} deniedViews={deniedViews}>
       <PageHead title="NÚCLEO" description="Todo tu negocio, en un solo pulso." />
       <ErrorBanner message={searchParams.error} />
       <Board items={widgets} storageKey={`nucleo.board.${params.id}`} />

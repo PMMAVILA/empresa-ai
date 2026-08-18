@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
@@ -13,7 +13,7 @@ export default async function CustomersPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const { supabase, user, org } = await requireOrg(params.id);
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "customers");
 
   const { data: customers } = await supabase
     .from("customers")
@@ -22,7 +22,7 @@ export default async function CustomersPage(
     .order("created_at", { ascending: false });
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="customers" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="customers" email={user.email} deniedViews={deniedViews}>
       <PageHead title="CLIENTES" description="A quién le vendés." />
       <ErrorBanner message={searchParams.error} />
 

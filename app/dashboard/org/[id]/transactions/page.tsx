@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import { money } from "@/lib/money";
@@ -13,7 +13,7 @@ export default async function TransactionsPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const { supabase, user, org } = await requireOrg(params.id);
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "transactions");
 
   const [{ data: transactions }, { data: customers }, { data: suppliers }, { data: products }, { data: locations }] =
     await Promise.all([
@@ -35,7 +35,7 @@ export default async function TransactionsPage(
   const tx = (transactions ?? []) as any[];
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="transactions" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="transactions" email={user.email} deniedViews={deniedViews}>
       <PageHead title="TRANSACCIONES" description="Todo lo que entra y lo que sale." />
       <ErrorBanner message={searchParams.error} />
 

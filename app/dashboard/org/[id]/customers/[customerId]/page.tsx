@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel } from "@/components/Page";
@@ -14,7 +14,7 @@ export default async function CustomerDetailPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const { supabase, user, org } = await requireOrg(params.id);
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "customers");
 
   const { data: customer } = await supabase
     .from("customers")
@@ -27,7 +27,7 @@ export default async function CustomerDetailPage(
   }
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="customers" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="customers" email={user.email} deniedViews={deniedViews}>
       <PageHead title={customer.name} description="Editar cliente" />
       <ErrorBanner message={searchParams.error} />
 

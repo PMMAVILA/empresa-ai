@@ -1314,6 +1314,80 @@ consultan `am_i_platform_admin()` y, si es `true`, el onboarding con
 IA queda siempre disponible — el criterio "solo la primera vez" sigue
 intacto para cualquier usuario normal.
 
+## Control maestro — Parte B (aprobación de owners + vistas por rol)
+
+Pedido explícito del usuario, con 4 decisiones confirmadas de
+antemano: el gate de aprobación **reemplaza** el flujo actual (ningún
+owner nuevo se activa sin aprobación, se registre solo o lo cree el
+control maestro); el alta de equipo (roles que no son owner) sigue
+siendo directa; "eliminar permanentemente" solo se habilita sobre una
+organización ya archivada; se construye todo junto en una sola pasada.
+
+**Aprobación de owners** (`supabase/migrations/0029`): a propósito NO
+se toca `organization_members` para modelar "pendiente" — casi todo
+el proyecto asume que "existe la fila = es miembro real". En cambio,
+`request_new_organization` (reemplaza a `create_organization` en el
+onboarding y en el alta manual) crea la organización pero **no**
+inserta la membresía owner — queda en `pending_owner_requests` hasta
+que `approve_owner_request`/`reject_owner_request` (solo control
+maestro) la resuelvan. Mientras tanto la organización es invisible
+para todos vía la RLS existente (nadie es miembro). Rechazar archiva
+en vez de borrar (nunca se pierde información). El onboarding y el
+alta manual (`app/dashboard/actions.ts`) usan la nueva función;
+`OnboardingConsola.tsx` redirige a `/dashboard` (no a la Consola,
+que le seguiría rebotando) y `/dashboard` muestra "tu negocio 'X' está
+esperando aprobación" (`my_pending_owner_requests`). **Bug real
+encontrado en vivo al conectar esto con `add_location`**: esa
+herramienta insertaba directo en `locations`, pero esa tabla exige
+ser miembro real — con la organización todavía pendiente, quien la
+pidió no lo es. Corregido con `request_add_location`, una función
+controlada que valida contra `pending_owner_requests` en vez de RLS.
+
+**Vistas por rol** (`org_view_permissions`, sección 36 — la Parte B
+que había quedado diferida, se retoma acá): diseño de "denegación
+explícita" — la ausencia de fila significa "permitido", evita tener
+que sembrar 16 vistas × 6 roles por organización. `owner` nunca se
+puede restringir. `set_org_view_permission` (owner/admin de esa
+organización, o control maestro) alterna la fila. **Enforcement
+real, no solo cosmético**: `lib/org.ts` tiene una nueva
+`requireOrgView(orgId, viewKey)` que envuelve `requireOrg`, resuelve
+el rol de quien mira y redirige al Núcleo si la vista está denegada
+— funciona por URL directa, no solo ocultando el ítem del riel. Las
+16 páginas de `app/dashboard/org/[id]/*` (más `chat` y el Núcleo)
+pasaron de `requireOrg` a `requireOrgView`; `OrgShell` recibe
+`deniedViews` y filtra su propio menú.
+
+**Borrado permanente**: causa de fondo del bug ya documentado
+("borrar organización rompe auditoría") resuelta con dos arreglos —
+la policy `select` de `audit_logs` ahora también acepta
+`is_platform_admin()` (Parte A ya lo dejó listo para esto), y
+`hard_delete_organization` exige `deleted_at is not null` (hay que
+archivar primero, doble confirmación). **Segundo bug real encontrado
+al verificar en vivo**: incluso con la policy arreglada, un `DELETE`
+real sobre `organizations` fallaba con `violates foreign key
+constraint audit_logs_organization_id_fkey` — la FK bloqueaba el
+borrado antes de que la policy de lectura llegara a importar.
+Arreglado sacando esa FK (`0032_audit_logs_survive_hard_delete.sql`):
+un audit log es, por diseño, un registro de solo-alta que tiene que
+sobrevivir a que su organización deje de existir — un `ON DELETE
+CASCADE` habría borrado justo lo que se quería preservar.
+
+Verificado en vivo de punta a punta (con datos reales, por SQL
+impersonando usuarios reales — sin sesión de navegador disponible en
+el momento): pedido → aparece pendiente (sin membresía) → aprobado
+(recién ahí aparece la membresía owner) → rechazado (archiva, no
+borra) → matriz de vistas (denegar/permitir, la fila aparece/
+desaparece) → borrado permanente bloqueado sobre una organización
+activa, funciona sobre una archivada, **la auditoría sigue 100%
+legible después** (5 filas confirmadas) aunque la organización ya no
+exista. `tsc`/`npm run build` limpios en cada tanda.
+
+**Fuera de esta pasada, en curso**: panel de organizaciones como
+tabla real (con fechas de alta/baja) + borrado permanente en la UI,
+gestión de usuarios (crear/dar de baja/editar) vía
+`supabase.auth.admin.*`, cola de tareas de aprobación en `/admin`, y
+el editor de checkboxes de la matriz de vistas.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,

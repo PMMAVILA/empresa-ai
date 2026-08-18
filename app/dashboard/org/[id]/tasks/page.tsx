@@ -1,4 +1,4 @@
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
@@ -32,7 +32,7 @@ export default async function TasksPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const { supabase, user, org } = await requireOrg(params.id);
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "tasks");
 
   const { data: tasks } = await supabase
     .from("tasks")
@@ -41,7 +41,7 @@ export default async function TasksPage(
     .order("created_at", { ascending: false });
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="tasks" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="tasks" email={user.email} deniedViews={deniedViews}>
       <PageHead title="TAREAS" description="Manuales, de IA o disparadas por una alerta." />
       <ErrorBanner message={searchParams.error} />
 

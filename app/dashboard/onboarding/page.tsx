@@ -14,21 +14,24 @@ export default async function OnboardingPage() {
   }
 
   // Esto es solo para la primera vez — si ya tiene alguna
-  // organización, no tiene sentido volver a pasar por acá. Excepción:
-  // el control maestro de plataforma acumula membresías por diseño
-  // (se une a organizaciones ajenas para verlas por dentro), eso no
-  // significa que ya tenga su propio negocio armado — para ese perfil
-  // el onboarding con IA queda siempre disponible (ver también
-  // app/dashboard/page.tsx, mismo criterio).
-  const [{ count }, { data: isPlatformAdmin }] = await Promise.all([
-    supabase
-      .from("organization_members")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId),
-    supabase.rpc("am_i_platform_admin"),
-  ]);
+  // organización, no tiene sentido volver a pasar por acá. Excepciones
+  // (mismo criterio que app/dashboard/page.tsx): el control maestro
+  // (acumula membresías por diseño, no significa que tenga su propio
+  // negocio) y cualquier owner (puede querer arrancar un segundo
+  // negocio — pasa por el mismo gate de aprobación que cualquiera).
+  // También se redirige si ya hay una solicitud pendiente propia —
+  // evita acumular pedidos duplicados mientras se espera aprobación.
+  const [{ data: roles }, { data: isPlatformAdmin }, { data: pendingRequests }] =
+    await Promise.all([
+      supabase.from("organization_members").select("role").eq("user_id", userId),
+      supabase.rpc("am_i_platform_admin"),
+      supabase.rpc("my_pending_owner_requests"),
+    ]);
 
-  if ((count ?? 0) > 0 && !isPlatformAdmin) {
+  const isOwnerAnywhere = (roles ?? []).some((r) => r.role === "owner");
+  const hasPendingRequest = (pendingRequests ?? []).length > 0;
+
+  if (((roles ?? []).length > 0 && !isOwnerAnywhere && !isPlatformAdmin) || hasPendingRequest) {
     redirect("/dashboard");
   }
 

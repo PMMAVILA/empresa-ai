@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import {
@@ -31,7 +31,7 @@ export default async function DocumentsPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const { supabase, user, org } = await requireOrg(params.id);
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "documents");
 
   const { data: documents } = await supabase
     .from("documents")
@@ -118,7 +118,7 @@ export default async function DocumentsPage(
     .filter((d): d is (typeof documentsWithUrls)[number] => !!d);
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="documents" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="documents" email={user.email} deniedViews={deniedViews}>
       <PageHead title="DOCUMENTOS" description="Facturas, boletas y contratos — con OCR y búsqueda por significado." />
       <ErrorBanner message={searchParams.error} />
 

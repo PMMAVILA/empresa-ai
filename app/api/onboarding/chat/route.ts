@@ -106,18 +106,32 @@ export async function POST(req: Request) {
   };
 
   // add_location solo se ofrece si ya existe una organización en esta
-  // conversación — y se verifica de verdad la membresía del usuario
-  // antes de tocar nada, nunca se confía en el orgId que manda el
+  // conversación — y se verifica de verdad la relación del usuario con
+  // ella antes de tocar nada, nunca se confía en el orgId que manda el
   // cliente (mismo chequeo que assertRole hace en el resto del proyecto).
+  //
+  // Control maestro — Parte B: la organización recién creada NO tiene
+  // membresía todavía (queda pendiente de aprobación, ver
+  // request_new_organization) — así que "verificado" ahora también
+  // acepta una solicitud pendiente propia, no solo una membresía real.
   let verifiedOrgId: string | null = null;
   if (orgId) {
-    const { data: membership } = await supabase
-      .from("organization_members")
-      .select("id")
-      .eq("organization_id", orgId)
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (membership) verifiedOrgId = orgId;
+    const [{ data: membership }, { data: pendingRequest }] = await Promise.all([
+      supabase
+        .from("organization_members")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("pending_owner_requests")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("user_id", userId)
+        .eq("status", "pending")
+        .maybeSingle(),
+    ]);
+    if (membership || pendingRequest) verifiedOrgId = orgId;
   }
 
   // add_location (y finish) siempre están en el catálogo, aunque el
@@ -172,7 +186,12 @@ export async function POST(req: Request) {
         });
       }
 
-      const { data: newOrgId, error: rpcError } = await supabase.rpc("create_organization", {
+      // Control maestro — Parte B: ya no crea la membresía owner acá
+      // (antes create_organization). La organización queda creada
+      // pero sin ningún miembro hasta que el control maestro apruebe
+      // la solicitud — mientras tanto es invisible para todos vía la
+      // RLS existente (nadie es miembro todavía).
+      const { data: newOrgId, error: rpcError } = await supabase.rpc("request_new_organization", {
         org_name: args.business_name,
       });
       if (rpcError || !newOrgId) {
@@ -207,9 +226,16 @@ export async function POST(req: Request) {
         // una sede que no se pudo guardar.
         return Response.json({ reply: "Todavía no terminé de crear tu negocio — contame primero el nombre y a qué se dedica." });
       }
-      const { error: locError } = await supabase
-        .from("locations")
-        .insert({ organization_id: verifiedOrgId, name: args.name, address: args.address ?? null });
+      // request_add_location (no un insert directo): la organización
+      // todavía no tiene ningún miembro real mientras está pendiente
+      // de aprobación, así que la policy normal de locations
+      // (is_org_member) bloquearía el insert — esta función controlada
+      // valida contra pending_owner_requests en su lugar.
+      const { error: locError } = await supabase.rpc("request_add_location", {
+        org_id: verifiedOrgId,
+        loc_name: args.name,
+        loc_address: args.address ?? null,
+      });
       if (locError) {
         return Response.json({ reply: "No pude agregar esa sede, probá de nuevo.", orgId: verifiedOrgId });
       }
@@ -223,10 +249,16 @@ export async function POST(req: Request) {
       if (!verifiedOrgId) {
         return Response.json({ reply: "Todavía no terminé de crear tu negocio — contame primero el nombre y a qué se dedica." });
       }
+      // Control maestro — Parte B: ya no hay acceso inmediato — el
+      // negocio queda esperando la aprobación del control maestro
+      // antes de poder usarse (ver README). El cliente redirige a
+      // /dashboard en vez de a la Consola de esa organización.
       return Response.json({
-        reply: "¡Listo! Tu negocio ya está armado, te llevo a hablar con tu asistente.",
+        reply:
+          "¡Listo! Ya armamos tu negocio. Un control maestro de la plataforma va a revisar y aprobar tu cuenta en breve — te avisamos apenas esté lista.",
         orgId: verifiedOrgId,
         done: true,
+        pending: true,
       });
     }
 

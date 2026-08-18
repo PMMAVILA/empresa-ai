@@ -1,4 +1,4 @@
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
@@ -13,7 +13,7 @@ export default async function PhotosPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const { supabase, user, org } = await requireOrg(params.id);
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "photos");
 
   const { data: photos } = await supabase
     .from("photos")
@@ -33,7 +33,7 @@ export default async function PhotosPage(
   const visibles = photosWithUrls.filter((p) => p.signedUrl);
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="photos" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="photos" email={user.email} deniedViews={deniedViews}>
       <PageHead title="FOTOS" description="Obras, productos, comprobantes." />
       <ErrorBanner message={searchParams.error} />
 

@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Sparkline from "@/components/Sparkline";
 import { Icon } from "@/components/Icon";
@@ -23,23 +22,7 @@ function saldo(t: any) {
 
 export default async function ChatPage(props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const user = data?.claims;
-
-  if (!user) {
-    redirect("/auth/login");
-  }
-
-  const { data: org } = await supabase
-    .from("organizations")
-    .select("id, name")
-    .eq("id", params.id)
-    .single();
-
-  if (!org) {
-    redirect("/dashboard");
-  }
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "consola");
 
   const desde = new Date();
   desde.setDate(desde.getDate() - (VENTANA_DIAS - 1));
@@ -264,6 +247,7 @@ export default async function ChatPage(props: { params: Promise<{ id: string }> 
       orgName={org.name}
       section="consola"
       email={user.email}
+      deniedViews={deniedViews}
     >
       <div className="mb-5">
         <h1 className="stage-title">CONSOLA</h1>

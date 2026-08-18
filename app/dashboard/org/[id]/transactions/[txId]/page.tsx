@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
@@ -23,7 +23,7 @@ export default async function TransactionDetailPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const { supabase, user, org } = await requireOrg(params.id);
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "transactions");
 
   const { data: tx } = await supabase
     .from("transactions")
@@ -75,7 +75,7 @@ export default async function TransactionDetailPage(
     (tx as any).customers?.name || (tx as any).suppliers?.name || tx.description || "Sin referencia";
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="transactions" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="transactions" email={user.email} deniedViews={deniedViews}>
       <PageHead
         title={ingreso ? "INGRESO" : "EGRESO"}
         description={`${contraparte} · ${tx.transaction_date}`}

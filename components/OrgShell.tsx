@@ -58,15 +58,22 @@ export default function OrgShell({
   orgName,
   section,
   email,
+  deniedViews,
   children,
 }: {
   orgId: string;
   orgName: string;
   section: OrgSection;
   email?: string;
+  /** Vistas por rol (control maestro, Parte B) — ítems del riel a
+   *  ocultar para el rol de quien mira. `nucleo` nunca se filtra. */
+  deniedViews?: string[];
   children: React.ReactNode;
 }) {
   const initials = (email ?? "?").slice(0, 2).toUpperCase();
+  const visibleNav = deniedViews?.length
+    ? NAV.filter((n) => n.key === "nucleo" || !deniedViews.includes(n.key))
+    : NAV;
 
   return (
     <>
@@ -85,7 +92,7 @@ export default function OrgShell({
           >
             N
           </Link>
-          {NAV.map((n, i) => (
+          {visibleNav.map((n, i) => (
             <Link
               key={n.key}
               href={`/dashboard/org/${orgId}${n.path}`}

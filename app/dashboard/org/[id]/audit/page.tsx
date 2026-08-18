@@ -1,10 +1,10 @@
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import { PageHead, Panel, Empty } from "@/components/Page";
 
 export default async function AuditPage(props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  const { supabase, user, org } = await requireOrg(params.id);
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "audit");
 
   const { data: logs } = await supabase
     .from("audit_logs")
@@ -14,7 +14,7 @@ export default async function AuditPage(props: { params: Promise<{ id: string }>
     .limit(100);
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="audit" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="audit" email={user.email} deniedViews={deniedViews}>
       <PageHead title="AUDITORÍA" description="Quién cambió qué, y cuándo." />
 
       <Panel title={`${logs?.length ?? 0} eventos`} icon="shield">

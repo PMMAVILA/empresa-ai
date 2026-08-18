@@ -69,8 +69,13 @@ export default function OnboardingConsola() {
         if (data.orgId) setOrgId(data.orgId);
         if (reply) speak(reply);
 
-        if (data.done && data.orgId) {
-          setTimeout(() => router.push(`/dashboard/org/${data.orgId}/chat`), 1800);
+        if (data.done) {
+          // Control maestro — Parte B: el negocio queda pendiente de
+          // aprobación, todavía no hay membresía real — llevar a la
+          // Consola de esa organización redirigiría de nuevo para
+          // afuera (requireOrg no la encuentra). /dashboard ya
+          // muestra el estado "esperando aprobación".
+          setTimeout(() => router.push("/dashboard"), 1800);
         }
       } catch {
         setHistory((h) => [

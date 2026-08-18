@@ -1,4 +1,4 @@
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
@@ -12,7 +12,7 @@ export default async function InventoryPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const { supabase, user, org } = await requireOrg(params.id);
+  const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "inventory");
 
   const [{ data: inventory }, { data: products }, { data: locations }] = await Promise.all([
     supabase
@@ -34,7 +34,7 @@ export default async function InventoryPage(
   const max = Math.max(...filas.map((i) => Number(i.quantity ?? 0)), 1);
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="inventory" email={user.email}>
+    <OrgShell orgId={params.id} orgName={org.name} section="inventory" email={user.email} deniedViews={deniedViews}>
       <PageHead title="INVENTARIO" description="Cuánto tenés de cada cosa." />
       <ErrorBanner message={searchParams.error} />
 

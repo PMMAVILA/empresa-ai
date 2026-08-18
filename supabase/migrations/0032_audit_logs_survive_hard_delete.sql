@@ -1,0 +1,15 @@
+-- Bug real encontrado en vivo probando hard_delete_organization: la
+-- foreign key de audit_logs.organization_id → organizations(id) (sin
+-- ON DELETE) bloqueaba CUALQUIER borrado real con
+-- "violates foreign key constraint audit_logs_organization_id_fkey"
+-- — ni siquiera llegaba a intentar el DELETE de organizations.
+--
+-- El arreglo de la Parte B (policy SELECT de audit_logs con
+-- is_platform_admin()) resuelve que la auditoría siga siendo LEGIBLE
+-- sin miembros — pero no alcanza si la fila ni se puede borrar. Un
+-- audit_log es, por diseño, un registro histórico de solo-alta que
+-- tiene que sobrevivir a que su organización deje de existir — se
+-- saca la FK (la columna organization_id queda como referencia
+-- histórica, sin integridad referencial forzada) en vez de un
+-- ON DELETE CASCADE, que borraría justo lo que se quiere preservar.
+alter table public.audit_logs drop constraint audit_logs_organization_id_fkey;

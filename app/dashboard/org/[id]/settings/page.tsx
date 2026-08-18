@@ -1,4 +1,4 @@
-import { requireOrg } from "@/lib/org";
+import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel } from "@/components/Page";
@@ -35,7 +35,7 @@ export default async function SettingsPage(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  const { supabase, user, org: orgBase } = await requireOrg(params.id);
+  const { supabase, user, org: orgBase, deniedViews } = await requireOrgView(params.id, "settings");
 
   // requireOrg solo trae id/name — el plan es propio de esta pantalla.
   const { data: org } = await supabase
@@ -73,7 +73,7 @@ export default async function SettingsPage(
   const limits = PLAN_LIMITS[plan];
 
   return (
-    <OrgShell orgId={params.id} orgName={orgBase.name} section="settings" email={user.email}>
+    <OrgShell orgId={params.id} orgName={orgBase.name} section="settings" email={user.email} deniedViews={deniedViews}>
       <PageHead
         title="PLAN Y USO"
         description="Los límites son provisionales — se van a ajustar cuando se mida el costo real de IA/OCR/almacenamiento (Paso 28 de la hoja de ruta)."
