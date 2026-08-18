@@ -161,6 +161,21 @@ export default async function DashboardPage() {
           <Icon name="users" size={15} />
           Comunidad empresarial
         </Link>
+
+        {isPlatformAdmin && (
+          // Exclusivo del control maestro de la plataforma — antes solo
+          // se llegaba a /admin tecleando la URL a mano. Mismo criterio
+          // de gate que showAiOnboarding: la RPC am_i_platform_admin ya
+          // resuelta arriba.
+          <Link
+            href="/admin"
+            className="btn-hud w-full no-underline"
+            style={{ borderColor: "rgba(255,176,32,.35)", color: "var(--amber)" }}
+          >
+            <Icon name="core" size={15} />
+            Control maestro
+          </Link>
+        )}
       </main>
     </>
   );
