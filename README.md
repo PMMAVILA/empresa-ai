@@ -1505,6 +1505,25 @@ entorno dejó de responder a mitad de la verificación); poner una
 excepción sobre el owner de la organización, rechazado por la RPC
 como se esperaba. `tsc`/`npm run build` limpios.
 
+**Bug real reportado por el usuario, encontrado recién con datos de
+verdad**: "Error al eliminar organizaciones — violates foreign key
+constraint locations_organization_id_fkey". `hard_delete_organization`
+solo se había probado hasta ahora sobre organizaciones prácticamente
+vacías (Parte B) — con datos reales, el `DELETE` sobre `organizations`
+chocaba contra la FK de `locations`. Al revisar, no era un caso
+aislado: de ~24 tablas con `organization_id`, solo 4 tenían
+`on delete cascade` (`organization_members`, `chat_messages`/
+`user_preferences`, `pending_owner_requests`,
+`org_view_permissions`/`org_view_user_overrides`) — las otras 20
+(`customers`, `products`, `transactions`, `locations`, `tasks`,
+`documents`, etc.) iban a fallar exactamente igual apenas tuvieran
+cualquier dato. `audit_logs` es la única excepción a propósito (sin
+FK desde la migración 0032 — tiene que sobrevivir). Arreglado en
+`0038_hard_delete_cascade.sql`: las 20 tablas pasan a
+`on delete cascade`. Verificado en vivo con una organización real
+(sede, cliente, producto y tarea sembrados) — `hard_delete_organization`
+corrió sin errores y las 5 tablas quedaron en cero.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,
@@ -1514,7 +1533,11 @@ el aislamiento multi-tenant automáticamente:
 ```sql
 create table public.<tabla> (
   id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references public.organizations(id),
+  -- on delete cascade es obligatorio (bug real, ver Control maestro
+  -- Parte C — sin esto, "eliminar permanentemente" una organización
+  -- con datos en esta tabla falla). audit_logs es la única excepción
+  -- a propósito (sin FK — tiene que sobrevivir al borrado).
+  organization_id uuid not null references public.organizations(id) on delete cascade,
   -- columnas propias de la tabla acá --
   created_at timestamptz,
   updated_at timestamptz,
