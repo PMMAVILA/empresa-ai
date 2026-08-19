@@ -186,11 +186,12 @@ export async function POST(req: Request) {
         });
       }
 
-      // Control maestro — Parte B: ya no crea la membresía owner acá
-      // (antes create_organization). La organización queda creada
-      // pero sin ningún miembro hasta que el control maestro apruebe
-      // la solicitud — mientras tanto es invisible para todos vía la
-      // RLS existente (nadie es miembro todavía).
+      // request_new_organization crea la organización, la membresía de
+      // dueño y la solicitud de revisión, todo junto (migración 0040):
+      // el negocio se puede usar de inmediato y el control maestro lo
+      // revisa después. Antes la membresía no se creaba hasta la
+      // aprobación y la persona terminaba el onboarding sin nada que
+      // abrir (auditoría de CX, parada 04).
       const { data: newOrgId, error: rpcError } = await supabase.rpc("request_new_organization", {
         org_name: args.business_name,
       });
@@ -249,16 +250,15 @@ export async function POST(req: Request) {
       if (!verifiedOrgId) {
         return Response.json({ reply: "Todavía no terminé de crear tu negocio — contame primero el nombre y a qué se dedica." });
       }
-      // Control maestro — Parte B: ya no hay acceso inmediato — el
-      // negocio queda esperando la aprobación del control maestro
-      // antes de poder usarse (ver README). El cliente redirige a
-      // /dashboard en vez de a la Consola de esa organización.
+      // El negocio ya es usable en este punto (migración 0040): la
+      // membresía de dueño se creó junto con la organización, así que
+      // el cliente puede entrar derecho a su Consola. La revisión del
+      // control maestro sigue existiendo, pero por detrás.
       return Response.json({
         reply:
-          "¡Listo! Ya armamos tu negocio. Un control maestro de la plataforma va a revisar y aprobar tu cuenta en breve — te avisamos apenas esté lista.",
+          "¡Listo! Tu negocio ya está armado y podés empezar a usarlo ahora mismo. Te llevo adentro.",
         orgId: verifiedOrgId,
         done: true,
-        pending: true,
       });
     }
 

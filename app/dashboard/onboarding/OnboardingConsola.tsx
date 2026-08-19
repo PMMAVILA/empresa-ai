@@ -70,12 +70,16 @@ export default function OnboardingConsola() {
         if (reply) speak(reply);
 
         if (data.done) {
-          // Control maestro — Parte B: el negocio queda pendiente de
-          // aprobación, todavía no hay membresía real — llevar a la
-          // Consola de esa organización redirigiría de nuevo para
-          // afuera (requireOrg no la encuentra). /dashboard ya
-          // muestra el estado "esperando aprobación".
-          setTimeout(() => router.push("/dashboard"), 1800);
+          // La membresía de dueño ya existe (migración 0040), así que
+          // se entra derecho a la Consola del negocio recién armado —
+          // que es donde la persona puede seguir hablándole al
+          // asistente sin cambiar de contexto. Antes esto iba a
+          // /dashboard porque la organización todavía no era visible.
+          const destino = data.orgId ?? orgId;
+          setTimeout(
+            () => router.push(destino ? `/dashboard/org/${destino}/chat` : "/dashboard"),
+            1800
+          );
         }
       } catch {
         setHistory((h) => [

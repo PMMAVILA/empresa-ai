@@ -1,5 +1,6 @@
 import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
+import SettingsTabs from "@/components/SettingsTabs";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel } from "@/components/Page";
 import { updateOrgPlan, deleteOrganization, setViewPermission, setUserViewOverride } from "./actions";
@@ -134,6 +135,7 @@ export default async function SettingsPage(
         title="PLAN Y USO"
         description="Los límites son provisionales — se van a ajustar cuando se mida el costo real de IA/OCR/almacenamiento (Paso 28 de la hoja de ruta)."
       />
+      <SettingsTabs orgId={params.id} active="plan" deniedViews={deniedViews} />
       <ErrorBanner message={searchParams.error} />
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
