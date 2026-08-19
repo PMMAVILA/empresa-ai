@@ -4,12 +4,12 @@ import { createClient } from "@/lib/supabase/server";
 import Ambient from "@/components/Ambient";
 import { Icon, IconSprite } from "@/components/Icon";
 import { PageHead, ErrorBanner, Panel } from "@/components/Page";
-import { disconnectGoogle, updateSignature, connectWhatsApp, disconnectWhatsApp } from "./actions";
+import { disconnectGoogle, updateSignature, generateTelegramLink, disconnectTelegram } from "./actions";
 import SignatureEditor from "./SignatureEditor";
 
 export default async function IntegrationsPage(
   props: {
-    searchParams: Promise<{ error?: string }>;
+    searchParams: Promise<{ error?: string; telegram_code?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;
@@ -20,7 +20,7 @@ export default async function IntegrationsPage(
     redirect("/auth/login");
   }
 
-  const [{ data: integration }, { data: profile }, { data: rawMemberships }, { data: whatsapp }] =
+  const [{ data: integration }, { data: profile }, { data: rawMemberships }, { data: telegram }] =
     await Promise.all([
       supabase
         .from("user_integrations")
@@ -34,8 +34,8 @@ export default async function IntegrationsPage(
         .select("organization_id, organizations(name)")
         .eq("user_id", userId),
       supabase
-        .from("whatsapp_connections")
-        .select("wa_id, phone_number_id, organization_id")
+        .from("telegram_connections")
+        .select("chat_id, organization_id")
         .eq("user_id", userId)
         .maybeSingle(),
     ]);
@@ -43,9 +43,14 @@ export default async function IntegrationsPage(
   // Mismo bug de fondo que app/dashboard/page.tsx: una organización
   // archivada (control maestro, ver README) sigue teniendo la fila de
   // membresía, pero el join embebido de organizations da null — no
-  // tiene sentido ofrecer vincular WhatsApp a una organización que ya
+  // tiene sentido ofrecer vincular Telegram a una organización que ya
   // no está activa.
   const memberships = (rawMemberships ?? []).filter((m) => m.organizations);
+
+  const telegramBotUsername = process.env.TELEGRAM_BOT_USERNAME;
+  const telegramLink = searchParams.telegram_code
+    ? `https://t.me/${telegramBotUsername}?start=${searchParams.telegram_code}`
+    : null;
 
   return (
     <>
@@ -88,32 +93,37 @@ export default async function IntegrationsPage(
             </div>
           </Panel>
 
-          <Panel title="WhatsApp" icon="send">
+          <Panel title="Telegram" icon="send">
             <div className="relative z-10 flex flex-col gap-3">
               <p className="row-s">
-                Vinculá tu número para hablarle al asistente por WhatsApp, igual que en{" "}
-                <code>/dashboard/org/[id]/chat</code>. Requiere que tu número esté agregado
-                como destinatario de prueba en la app de Meta (mientras no esté verificada).
+                Hablale al asistente por Telegram, igual que en{" "}
+                <code>/dashboard/org/[id]/chat</code>. Gratis y sin límite de mensajes.
               </p>
 
-              {whatsapp ? (
+              {telegram ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="row-t">Conectado</p>
-                    <p className="row-s">+{whatsapp.wa_id}</p>
                   </div>
-                  <form action={disconnectWhatsApp}>
+                  <form action={disconnectTelegram}>
                     <button type="submit" className="btn-hud">Desconectar</button>
                   </form>
                 </div>
               ) : (memberships?.length ?? 0) === 0 ? (
                 <p className="row-s">Todavía no pertenecés a ninguna organización.</p>
+              ) : telegramLink ? (
+                <div className="flex flex-col gap-2">
+                  <a href={telegramLink} className="btn-hud btn-hud-primary self-start no-underline">
+                    Abrir Telegram y conectar
+                  </a>
+                  <p className="row-s">El link vence en 15 minutos. Tocá "Iniciar" apenas se abra el chat.</p>
+                </div>
               ) : (
-                <form action={connectWhatsApp} className="flex flex-col gap-2">
+                <form action={generateTelegramLink} className="flex flex-col gap-2">
                   {(memberships?.length ?? 0) > 1 ? (
                     <>
-                      <label className="label" htmlFor="wa-org">Organización</label>
-                      <select id="wa-org" name="organization_id" required className="min-h-[44px] text-sm">
+                      <label className="label" htmlFor="tg-org">Organización</label>
+                      <select id="tg-org" name="organization_id" required className="min-h-[44px] text-sm">
                         {(memberships as any[]).map((m) => {
                           const org = Array.isArray(m.organizations) ? m.organizations[0] : m.organizations;
                           return (
@@ -127,12 +137,8 @@ export default async function IntegrationsPage(
                   ) : (
                     <input type="hidden" name="organization_id" value={(memberships![0] as any).organization_id} />
                   )}
-                  <label className="label" htmlFor="wa-id">Tu número de WhatsApp (con código de país, sin +)</label>
-                  <input id="wa-id" name="wa_id" required placeholder="51999999999" className="min-h-[44px] text-sm" />
-                  <label className="label" htmlFor="wa-phone-id">Phone Number ID (del dashboard de Meta)</label>
-                  <input id="wa-phone-id" name="phone_number_id" required className="min-h-[44px] text-sm" />
                   <button type="submit" className="btn-hud btn-hud-primary self-start">
-                    Vincular WhatsApp
+                    Generar link de conexión
                   </button>
                 </form>
               )}

@@ -747,40 +747,76 @@ Completado:
       sigue fuera de esta pasada, pero ya no está bloqueado por
       infraestructura).
 
-- [x] Canal de WhatsApp — infraestructura lista, pendiente de probar
-      en vivo (Paso 25, parte 2, sección 28 de la spec): se descartó
-      una propuesta inicial (VM + framework de terceros no verificado)
-      porque reemplazaba todo el agente/herramientas/memoria/Freemium
-      ya construidos por un bot desconectado de los datos reales de la
-      organización — en cambio, WhatsApp es un canal más de entrada al
-      **mismo** agente (`handleChat`, ahora exportada desde
-      `app/api/org/[id]/chat/route.ts` para reuso). El número
-      conectado pertenece a un **usuario** de una organización (mismo
-      patrón que Google, `user_integrations`), no a la organización en
-      abstracto ni a un cliente externo anónimo: tabla nueva
-      `whatsapp_connections` (`wa_id` único → `user_id` +
-      `organization_id`), RLS `auth.uid() = user_id`. Nuevo
-      `lib/supabase/service.ts` (cliente con `SUPABASE_SERVICE_ROLE_KEY`,
-      primero en el proyecto) porque el webhook no tiene cookies de
-      sesión — la identidad real se valida buscando el `wa_id` antes
-      de tocar cualquier dato, mismo nivel de confianza que una sesión
-      válida. `app/api/whatsapp/webhook/route.ts`: handshake de
-      verificación de Meta, y en cada mensaje real arma el mismo
-      contexto que el chat web (duplicado a propósito, no refactor de
-      esa ruta ya probada — mismo criterio del Paso 22), chequea
-      Freemium (Paso 23), llama `handleChat` tal cual, persiste en
-      `chat_messages`, responde por WhatsApp
-      (`lib/whatsapp.ts` → Graph API de Meta). UI de conexión nueva en
-      `/dashboard/integrations`. Solo texto por ahora (audio/fotos/
-      documentos, que la spec también pide, quedan para una siguiente
-      pasada). **No se pudo probar en vivo todavía**: al crear la app
-      de Meta for Developers, la cuenta de Business del usuario quedó
-      restringida ("prohibited from advertising, including app
-      sharing") — se apeló, con una espera de Meta de ~4 días. El
-      código queda completo y verificado con `tsc`/`get_advisors`, a
-      la espera de credenciales reales (`WHATSAPP_ACCESS_TOKEN`,
-      `WHATSAPP_VERIFY_TOKEN`, número de prueba) para la verificación
-      en vivo de punta a punta.
+- [x] Canal de mensajería — **Telegram**, reemplaza del todo a
+      WhatsApp (Paso 25, parte 2, sección 28 de la spec). Primero se
+      construyó sobre WhatsApp: se descartó una propuesta inicial (VM
+      + framework de terceros no verificado) porque reemplazaba todo
+      el agente/herramientas/memoria/Freemium ya construidos por un
+      bot desconectado de los datos reales de la organización, y en
+      cambio se conectó como un canal más de entrada al **mismo**
+      agente (`handleChat`, exportada desde
+      `app/api/org/[id]/chat/route.ts` para reuso). Quedó completo y
+      verificado con `tsc`/`get_advisors`, pero **nunca se pudo probar
+      en vivo**: al crear la app de Meta for Developers, la cuenta de
+      Business del usuario quedó restringida ("prohibited from
+      advertising, including app sharing") — apelada, sin fecha cierta
+      de resolución.
+
+      Mientras se esperaba, el usuario preguntó por alternativas
+      escalables. Se evaluó **Baileys** (librería no oficial que
+      emula WhatsApp Web) y se descartó explícitamente: viola los
+      Términos de Servicio de WhatsApp, detección típica en 2–8
+      semanas, y el baneo es **permanente y sin apelación** — riesgo
+      inaceptable para un negocio real con clientes reales. Se optó
+      por **Telegram Bot API**: oficial, 100% gratis, sin límite de
+      mensajes, sin riesgo de baneo por automatizar. Decisión
+      explícita del usuario: reemplazar del todo, no mantener
+      WhatsApp en paralelo — `whatsapp_connections` estaba vacía en
+      producción (nunca se probó en vivo, justo por el bloqueo), así
+      que se borró limpio en vez de dejar código/tabla en desuso
+      (migración `0044_telegram.sql`).
+
+      Mismo diseño que tenía WhatsApp, con un solo cambio real: cómo
+      se vincula la cuenta. Telegram no tiene un dato como el
+      "`wa_id`/`phone_number_id`" de Meta para pegar a mano — el
+      patrón nativo es un **deep-link con código de un solo uso**
+      (`https://t.me/<bot>?start=<code>`): desde
+      `/dashboard/integrations` se genera un código
+      (`telegram_link_codes`, vence en 15 minutos), el usuario toca
+      "Iniciar" en Telegram, y `app/api/telegram/webhook/route.ts`
+      recibe el `/start <code>` y completa el vínculo en
+      `telegram_connections` (`chat_id` único → `user_id` +
+      `organization_id`, RLS `auth.uid() = user_id`, `organization_id`
+      con `on delete cascade` — a diferencia de como estaba
+      `whatsapp_connections`, corregido acá siguiendo el mismo
+      criterio ya aplicado en la auditoría de FKs de esta sesión). El
+      resto es igual: el webhook arma el mismo contexto que el chat
+      web (duplicado a propósito, no refactor de esa ruta ya probada),
+      chequea Freemium (Paso 23), llama `handleChat` tal cual, persiste
+      en `chat_messages`, responde por Telegram (`lib/telegram.ts`).
+      `tableToText` se movió a `lib/chat-format.ts` (genérico, no
+      específico de ningún canal).
+
+      **Verificado en vivo de punta a punta, sin necesitar un bot real
+      todavía**: se simuló el payload exacto que manda Telegram contra
+      el webhook corriendo en local (`curl` con un `/start <code>`
+      real generado en la base) — confirmado que crea la conexión y
+      consume el código; un segundo mensaje simulado confirmó que
+      encuentra la conexión, pasa el chequeo de Freemium, llama a
+      `handleChat` (se guardó la ida y vuelta real en `chat_messages`),
+      y llega hasta `sendTelegramMessage` (falla ahí con "TOKEN no
+      configurado", esperado — no hay bot real todavía). Falta:
+      crear el bot con @BotFather, cargar `TELEGRAM_BOT_TOKEN`/
+      `TELEGRAM_BOT_USERNAME`, y registrar el webhook con `setWebhook`
+      (ver `.env.local.example`).
+
+      **Bug real encontrado en el camino, fuera de esta pasada**: al
+      simular el mensaje, Groq devolvió 404 para el modelo
+      `llama-3.3-70b-versatile` (deprecado) — el orquestador sí tiene
+      failover y recuperó con Gemini, pero el paso de generar la
+      respuesta final vía Groq no, y cayó al mensaje genérico de
+      error. Afecta también al chat web, no es específico de Telegram.
+      Falta actualizar `GROQ_MODEL` a un modelo vigente.
 
 - [x] Migración a Next.js 16 + React 19 (seguridad): resuelve ~20
       vulnerabilidades de severidad alta que reportaba `npm audit`
@@ -1051,7 +1087,7 @@ propio plan aprobado):
   soft-delete, nunca llegó a arreglarse el trigger en sí porque dejó
   de hacer falta.
 - Todo lo demás: reportes, alertas, tareas, memoria, Freemium,
-  comunidad, WhatsApp, y el resto de los widgets de la sección 11
+  comunidad, Telegram, y el resto de los widgets de la sección 11
   (alertas, proyecciones, campañas, proyectos, tareas, reportes —
   dependen de entidades que no existen todavía).
 
@@ -1095,7 +1131,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 22 | Memoria | 🟡 Parcial (`Paso 22`: empresarial ya existía, preferencias + conversacional nuevas y en uso real; habilidades pendiente) |
 | 23 | Freemium | 🟡 Parcial (`Paso 23`: plan/uso medidos y bloqueados con límites provisionales en los 3 puntos reales de consumo IA/OCR/storage + cupo de miembros; toggle manual de plan sin pasarela de pago; falta probar el flujo completo logueado en el navegador) |
 | 24 | Comunidad | 🟡 Parcial (`Paso 24`: preguntas/recomendaciones/experiencias por categoría, separación total de datos privados por construcción, motor de conocimiento en el chat; faltan comunidades con membresía propia, búsqueda semántica y búsqueda externa real) |
-| 25 | WhatsApp | 🟡 Parcial (`Paso 25`: app desplegada a Vercel, webhook + tabla de conexiones + reuso del agente ya construidos y verificados con tsc/advisors; falta la prueba en vivo de punta a punta, bloqueada por una apelación de cuenta en Meta con ~4 días de espera) |
+| 25 | Canal de mensajería | 🟡 Parcial (`Paso 25`: reemplazado WhatsApp por Telegram tras el bloqueo de Meta — Bot API oficial y gratis; webhook + tablas de conexión + reuso del agente construidos y verificados en vivo simulando el payload real de Telegram; falta crear el bot real con @BotFather y probar con un chat de verdad) |
 | 26 | Pruebas automatizadas | 🟡 Parcial (`Paso 26`: Vitest, Tier A — 6 tests deterministas contra Supabase real, todos pasan — y Tier B — evaluación del agente con LLM real, 3/6, línea de base honesta sin inflar; faltan búsqueda semántica, anomalías e interpretar factura, sin tool 1:1 hoy) |
 | 27 | Prueba piloto con negocios reales | 🟡 Parcial (`Paso 27`: Amaranta Perfumería, organización real + 2 sedes con stock separado — necesidad real que llevó a construir sedes/sucursales desde cero; falta que las 6 personas restantes del equipo se sumen) |
 | 28 | Medir uso, costos, errores y retención | ⬜ Pendiente |
@@ -1120,7 +1156,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 ### Conteo total (40 puntos)
 
 - **Avanzados: 28** (Pasos 1–17 y 19 de la spec + las 10 Sub-pasadas)
-- **Parcial: 9** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 25 WhatsApp, Paso 26 pruebas, Paso 27 piloto — cada uno con su porción hecha, ver detalle en la tabla)
+- **Parcial: 9** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 25 canal de mensajería, Paso 26 pruebas, Paso 27 piloto — cada uno con su porción hecha, ver detalle en la tabla)
 - **Pendientes: 3** (Pasos 28–30 de la spec)
 
 ## Instalar y correr

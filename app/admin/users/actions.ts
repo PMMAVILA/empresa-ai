@@ -9,7 +9,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 // exige la service role — pero la autorización sigue pasando PRIMERO
 // por requirePlatformAdmin() (cliente normal, con RLS); el cliente de
 // service role recién se crea después de esa validación, nunca antes,
-// mismo criterio que ya usa el webhook de WhatsApp.
+// mismo criterio que ya usa el webhook de Telegram.
 
 // Bug real reportado por el usuario: "ERROR 3485824322" — ese número
 // es el "digest" que Next.js le pone a una excepción NO controlada en

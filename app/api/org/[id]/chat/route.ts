@@ -208,7 +208,7 @@ export const ORG_TOOLS: OpenAITool[] = [...tools.map(toOpenAITool), ROUTE_TO_MOD
 // persistir el mensaje + la respuesta en chat_messages en un único
 // lugar, después de decidir la respuesta final, sin duplicar ninguna
 // de las guardas de abajo.
-// Exportada para reuso desde app/api/whatsapp/webhook/route.ts (Paso
+// Exportada para reuso desde app/api/telegram/webhook/route.ts (Paso
 // 25) — mismo agente, mismo catálogo de herramientas, solo cambia el
 // canal de entrada.
 export async function handleChat(

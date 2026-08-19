@@ -1,68 +1,92 @@
 import { createServiceClient } from "@/lib/supabase/service";
-import { sendWhatsAppMessage, tableToText } from "@/lib/whatsapp";
+import { sendTelegramMessage } from "@/lib/telegram";
+import { tableToText } from "@/lib/chat-format";
 import { handleChat } from "../../org/[id]/chat/route";
 import type { ChatMessage } from "@/lib/ai/provider";
 import { checkUsageLimit, incrementUsage } from "@/lib/freemium/check";
 
-// Paso 25 (WhatsApp). Meta hace este handshake una sola vez al guardar
-// la URL del webhook en su dashboard — hay que responder el challenge
-// tal cual si el verify token coincide.
-export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const mode = url.searchParams.get("hub.mode");
-  const token = url.searchParams.get("hub.verify_token");
-  const challenge = url.searchParams.get("hub.challenge");
-
-  if (mode === "subscribe" && token === process.env.WHATSAPP_VERIFY_TOKEN) {
-    return new Response(challenge ?? "", { status: 200 });
-  }
-
-  return new Response("Forbidden", { status: 403 });
-}
-
-interface WhatsAppWebhookPayload {
-  entry?: {
-    changes?: {
-      value?: {
-        metadata?: { phone_number_id?: string };
-        messages?: { from?: string; text?: { body?: string } }[];
-      };
-    }[];
-  }[];
+// Reemplaza a app/api/whatsapp/webhook/route.ts (WhatsApp bloqueado
+// por Meta, Baileys descartado por riesgo de baneo — ver README).
+// Telegram no tiene handshake de verificación por GET como Meta — la
+// URL del webhook se registra una sola vez llamando a setWebhook
+// directo (ver .env.local.example), no hace falta manejarlo acá.
+interface TelegramWebhookPayload {
+  message?: {
+    chat?: { id?: number };
+    text?: string;
+  };
 }
 
 export async function POST(req: Request) {
-  const payload = (await req.json()) as WhatsAppWebhookPayload;
+  const payload = (await req.json()) as TelegramWebhookPayload;
 
-  const value = payload.entry?.[0]?.changes?.[0]?.value;
-  const message = value?.messages?.[0];
-  const phoneNumberId = value?.metadata?.phone_number_id;
-  const from = message?.from;
-  const text = message?.text?.body;
+  const chatId = payload.message?.chat?.id;
+  const text = payload.message?.text;
 
-  // Eventos que no son un mensaje de texto entrante (ej. confirmación
-  // de lectura, estado de entrega) — no hay nada que responder.
-  if (!message || !from || !text || !phoneNumberId) {
+  // Eventos que no traen texto (ej. sticker, foto sin caption) — no
+  // hay nada que responder.
+  if (!chatId || !text) {
     return Response.json({ ok: true });
   }
 
+  const chatIdStr = String(chatId);
   const supabase = createServiceClient();
+
+  // Deep-link de conexión: /start <code> (ver /dashboard/integrations,
+  // generateTelegramLink). Termina acá — no pasa por el agente.
+  if (text.startsWith("/start")) {
+    const code = text.replace("/start", "").trim();
+
+    if (!code) {
+      await sendTelegramMessage(
+        chatIdStr,
+        "Para conectar tu cuenta, generá el link desde /dashboard/integrations en Empresa AI y tocá el botón — no escribas /start a mano."
+      );
+      return Response.json({ ok: true });
+    }
+
+    const { data: linkCode } = await supabase
+      .from("telegram_link_codes")
+      .select("user_id, organization_id, expires_at")
+      .eq("code", code)
+      .maybeSingle();
+
+    if (!linkCode || new Date(linkCode.expires_at) < new Date()) {
+      await sendTelegramMessage(
+        chatIdStr,
+        "Ese link ya venció (dura 15 minutos). Generá uno nuevo desde /dashboard/integrations."
+      );
+      return Response.json({ ok: true });
+    }
+
+    const { error } = await supabase.from("telegram_connections").upsert(
+      { user_id: linkCode.user_id, organization_id: linkCode.organization_id, chat_id: chatIdStr },
+      { onConflict: "chat_id" }
+    );
+
+    if (error) {
+      await sendTelegramMessage(chatIdStr, "Hubo un error conectando tu cuenta. Probá de nuevo en unos minutos.");
+      return Response.json({ ok: true });
+    }
+
+    await supabase.from("telegram_link_codes").delete().eq("code", code);
+    await sendTelegramMessage(chatIdStr, "¡Listo! Ya conectaste tu Telegram a Empresa AI.");
+    return Response.json({ ok: true });
+  }
 
   // La identidad real se valida ACÁ, antes de tocar cualquier otro
   // dato — mismo nivel de confianza que una sesión de navegador válida
   // (ver lib/supabase/service.ts).
   const { data: connection } = await supabase
-    .from("whatsapp_connections")
+    .from("telegram_connections")
     .select("user_id, organization_id")
-    .eq("wa_id", from)
+    .eq("chat_id", chatIdStr)
     .maybeSingle();
 
   if (!connection) {
-    await sendWhatsAppMessage(
-      phoneNumberId,
-      from,
-      "Todavía no vinculé este número a ninguna cuenta de Empresa AI. " +
-        "Conectalo desde /dashboard/integrations con la sesión de tu usuario."
+    await sendTelegramMessage(
+      chatIdStr,
+      "Todavía no vinculé este chat a ninguna cuenta de Empresa AI. Conectalo desde /dashboard/integrations con la sesión de tu usuario."
     );
     return Response.json({ ok: true });
   }
@@ -73,7 +97,7 @@ export async function POST(req: Request) {
   // la llamada real al proveedor de IA.
   const usage = await checkUsageLimit(supabase, organizationId, "ai_message");
   if (!usage.allowed) {
-    await sendWhatsAppMessage(phoneNumberId, from, usage.reason!);
+    await sendTelegramMessage(chatIdStr, usage.reason!);
     return Response.json({ ok: true });
   }
 
@@ -137,14 +161,14 @@ export async function POST(req: Request) {
       },
     ]);
   } catch (err) {
-    console.error("[whatsapp] no se pudo guardar el historial (best-effort):", err);
+    console.error("[telegram] no se pudo guardar el historial (best-effort):", err);
   }
 
   const replyText = result.table
     ? `${result.reply}\n\n${tableToText(result.table)}`
     : result.reply;
 
-  await sendWhatsAppMessage(phoneNumberId, from, replyText);
+  await sendTelegramMessage(chatIdStr, replyText);
 
   return Response.json({ ok: true });
 }
