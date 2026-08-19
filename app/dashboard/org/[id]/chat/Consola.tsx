@@ -9,6 +9,7 @@ import Reactor, {
   type AgentState,
 } from "@/components/Reactor";
 import { Icon } from "@/components/Icon";
+import { subirYLeerAdjunto } from "./actions";
 
 type TableData = { columns: string[]; rows: Record<string, unknown>[] };
 type Via = "voz" | "texto";
@@ -58,6 +59,7 @@ export default function Consola({ orgId }: { orgId: string }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
+  const [subiendo, setSubiendo] = useState(false);
 
   // Paso 22 (memoria conversacional): el servidor persiste el hilo en
   // `chat_messages` y esa es la fuente real. Al montar se carga lo que
@@ -90,6 +92,46 @@ export default function Consola({ orgId }: { orgId: string }) {
 
   const threadRef = useRef<HTMLDivElement>(null);
   const vuRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  /**
+   * Adjuntar una foto o un archivo. Lo leído no se carga solo: llega
+   * como un mensaje del asistente que propone los datos, y la persona
+   * confirma hablando en la vuelta siguiente. La acción también deja
+   * ese mensaje en `chat_messages`, así que el orquestador lo ve en el
+   * historial cuando le digan "sí, cargalo".
+   */
+  const adjuntar = useCallback(
+    async (file: File) => {
+      if (subiendo || loading) return;
+      setSubiendo(true);
+      setHistory((h) => [
+        ...h,
+        { role: "user", content: `📎 ${file.name}`, via: "texto" },
+      ]);
+
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const r = await subirYLeerAdjunto(orgId, fd);
+        const texto = r.ok ? r.mensaje : r.error;
+        setHistory((h) => [...h, { role: "assistant", content: texto, via: "texto" }]);
+        if (r.ok) speak("Leí el documento. Decime si lo cargo.");
+      } catch {
+        setHistory((h) => [
+          ...h,
+          {
+            role: "assistant",
+            content: "No pude subir el archivo. Revisá tu conexión y probá de nuevo.",
+            via: "texto",
+          },
+        ]);
+      } finally {
+        setSubiendo(false);
+      }
+    },
+    [orgId, subiendo, loading, speak]
+  );
 
   // El estado del reactor se deriva del estado real de la voz y del
   // pedido en curso — no hay una máquina de estados aparte que
@@ -274,13 +316,39 @@ export default function Consola({ orgId }: { orgId: string }) {
         >
           <Icon name="mic" size={22} />
         </button>
+        {/* Adjuntar: en el celular `capture` abre la cámara derecho,
+            que es el gesto real de quien acaba de recibir una boleta
+            en papel. En escritorio abre el selector de archivos. */}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*,application/pdf"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) adjuntar(f);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => fileRef.current?.click()}
+          disabled={loading || subiendo}
+          aria-label="Adjuntar una foto o un archivo"
+          title="Adjuntar una foto o un archivo"
+        >
+          <Icon name="image" size={17} />
+        </button>
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && send(input, "texto")}
-          placeholder="…o escribí acá"
+          placeholder={subiendo ? "Leyendo el archivo…" : "…o escribí acá"}
           aria-label="Mensaje para el asistente"
           enterKeyHint="send"
+          disabled={subiendo}
         />
         <button
           type="button"

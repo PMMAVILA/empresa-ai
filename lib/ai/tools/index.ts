@@ -10,7 +10,8 @@ import { findDocuments } from "./documents";
 import { findPhotos } from "./photos";
 import { createReport } from "./reports";
 import { checkAlerts } from "./alerts";
-import { createTask, findTasks } from "./tasks";
+import { createTask, findTasks, completeTask } from "./tasks";
+import { recordPayment } from "./payments";
 import { setPreference } from "./preferences";
 import { createCommunityPost, findCommunityPosts, replyToCommunityPost } from "./community";
 import { createLocation, findLocations } from "./locations";
@@ -38,6 +39,8 @@ export const tools: AgentTool[] = [
   checkAlerts,
   createTask,
   findTasks,
+  completeTask,
+  recordPayment,
   setPreference,
   createCommunityPost,
   findCommunityPosts,

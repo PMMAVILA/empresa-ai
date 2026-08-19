@@ -53,14 +53,23 @@ export const createTransaction: AgentTool<z.infer<typeof createTransactionSchema
 
 const findTransactionsSchema = z.object({
   type: z.enum(["income", "expense"]).optional(),
-  from_date: z.string().optional(),
-  to_date: z.string().optional(),
+  from_date: z.string().optional().describe("Desde esta fecha, formato YYYY-MM-DD."),
+  to_date: z.string().optional().describe("Hasta esta fecha, formato YYYY-MM-DD."),
   location_id: z.string().uuid().optional(),
+  solo_pendientes: z
+    .boolean()
+    .optional()
+    .describe(
+      "Si es true, devuelve sólo los que todavía tienen saldo sin cubrir. Usalo para responder quién debe o a quién se le debe, y para encontrar el movimiento antes de registrar un pago."
+    ),
 });
+
+const LIMITE = 50;
 
 export const findTransactions: AgentTool<z.infer<typeof findTransactionsSchema>> = {
   name: "find_transactions",
-  description: "Busca ingresos/egresos de la organización, opcionalmente filtrados por tipo y rango de fechas.",
+  description:
+    "Busca ingresos y egresos del negocio, con su saldo pendiente. Filtrá por tipo, rango de fechas o sólo los que quedan por cobrar/pagar. Devuelve como máximo los 50 más recientes.",
   inputSchema: findTransactionsSchema,
   requiredRoles: READ_ROLES,
   async execute(input, context) {
@@ -69,9 +78,18 @@ export const findTransactions: AgentTool<z.infer<typeof findTransactionsSchema>>
 
     let q = context.supabase
       .from("transactions")
-      .select("id, type, transaction_date, total, description, customers(name), suppliers(name)")
+      // `payments(amount)` viene anidado para poder calcular el saldo:
+      // sin él, el modelo no tiene cómo saber qué movimiento cobrar
+      // cuando le dicen "Rosa me pagó".
+      .select(
+        "id, type, transaction_date, total, currency, description, customers(name), suppliers(name), payments(amount)"
+      )
       .eq("organization_id", context.organizationId)
-      .order("transaction_date", { ascending: false });
+      .order("transaction_date", { ascending: false })
+      // Antes no tenía tope y devolvía la tabla entera. Con un año de
+      // operación eso mete miles de filas en el contexto del modelo:
+      // lento, caro, y a partir de cierto tamaño el pedido falla.
+      .limit(LIMITE);
 
     if (parsed.type) q = q.eq("type", parsed.type);
     if (parsed.from_date) q = q.gte("transaction_date", parsed.from_date);
@@ -80,6 +98,23 @@ export const findTransactions: AgentTool<z.infer<typeof findTransactionsSchema>>
 
     const { data, error } = await q;
     if (error) return { success: false, error: error.message };
-    return { success: true, data };
+
+    const conSaldo = (data ?? []).map((t: any) => {
+      const pagado = (t.payments ?? []).reduce(
+        (a: number, p: any) => a + (Number(p.amount) || 0),
+        0
+      );
+      const { payments, ...resto } = t;
+      return {
+        ...resto,
+        pagado: Number(pagado.toFixed(2)),
+        saldo: Number(((Number(t.total) || 0) - pagado).toFixed(2)),
+      };
+    });
+
+    return {
+      success: true,
+      data: parsed.solo_pendientes ? conSaldo.filter((t) => t.saldo > 0.01) : conSaldo,
+    };
   },
 };
