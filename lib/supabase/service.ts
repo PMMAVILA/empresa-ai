@@ -22,13 +22,23 @@ export function createServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!url || !serviceRoleKey) {
+  // El mensaje genérico ("falta A o B") no alcanzaba para depurar sin
+  // acceso al dashboard de Vercel — el usuario agregó la variable y
+  // redeployó, y el error siguió idéntico, sin forma de saber cuál de
+  // las dos seguía faltando (o si faltaban ambas). Se listan las que
+  // realmente están ausentes.
+  const faltantes = [
+    !url && "NEXT_PUBLIC_SUPABASE_URL",
+    !serviceRoleKey && "SUPABASE_SERVICE_ROLE_KEY",
+  ].filter(Boolean);
+
+  if (faltantes.length > 0) {
     throw new Error(
-      "Falta NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY."
+      `Falta configurar en Vercel: ${faltantes.join(", ")}. Revisar Settings → Environment Variables → entorno "Production" (no alcanza con Preview/Development), y redeployar después de guardar.`
     );
   }
 
-  return createSupabaseClient(url, serviceRoleKey, {
+  return createSupabaseClient(url as string, serviceRoleKey as string, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 }
