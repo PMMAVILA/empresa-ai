@@ -8,6 +8,7 @@ import {
   updateUserName,
   banUser,
   reactivateUser,
+  deleteUserPermanently,
   setMemberRoleFromForm,
   removeMemberFromOrgAsAdmin,
   addMemberAsAdmin,
@@ -150,13 +151,25 @@ export default async function AdminUserDetailPage(props: {
 
         <div className="flex flex-col gap-4">
           <Panel title="Zona de peligro" icon="alert">
-            <div className="relative z-10">
+            <div className="relative z-10 flex flex-col gap-2">
               {banned ? (
-                <form action={reactivateUser.bind(null, params.id)}>
-                  <button type="submit" className="btn-hud w-full">
-                    Reactivar cuenta
-                  </button>
-                </form>
+                <>
+                  <form action={reactivateUser.bind(null, params.id)}>
+                    <button type="submit" className="btn-hud w-full">
+                      Reactivar cuenta
+                    </button>
+                  </form>
+                  {/* Mismo criterio que las organizaciones (pedido
+                      explícito del usuario en esa pasada): el borrado
+                      permanente solo se habilita sobre algo ya dado
+                      de baja — doble confirmación contra un click
+                      accidental sobre algo irreversible. */}
+                  <DeleteButton
+                    action={deleteUserPermanently.bind(null, params.id)}
+                    confirmText={`¿Eliminar PERMANENTEMENTE a ${user.email}? Esto SÍ borra la cuenta de verdad — no se puede deshacer ni reactivar.`}
+                    label="Eliminar permanentemente"
+                  />
+                </>
               ) : (
                 <DeleteButton
                   action={banUser.bind(null, params.id)}

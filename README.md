@@ -1576,6 +1576,44 @@ del control maestro, no general.
    el arreglo aplicado hace que, sea cual sea la causa, el próximo
    intento muestre el motivo real en vez de un número opaco.
 
+**Eliminar usuarios permanentemente** (pedido del usuario: "Dar de
+baja" bloquea el login pero no borra nada — hacía falta la opción de
+verdad). `deleteUserPermanently` (`app/admin/users/actions.ts`) llama
+a `auth.admin.deleteUser(userId)`. Antes de investigar y programar,
+se chequeó qué referencia `auth.users(id)` en todo el esquema — mismo
+tipo de bug que ya apareció con `hard_delete_organization` (migración
+0038), esta vez sobre usuarios:
+
+- `organizations.created_by`, `reports.created_by` y
+  `pending_owner_requests.resolved_by` tenían `on delete no action`
+  — un `deleteUser()` real habría fallado apenas la persona hubiera
+  creado una organización, un reporte, o resuelto una solicitud de
+  owner como control maestro. Pasan a `on delete set null`
+  (`0041_delete_user_permanently.sql`) — son solo metadata de "quién
+  lo hizo", perder la referencia no rompe nada.
+- `organization_members.user_id` ya era `on delete cascade` — pero
+  eso significa que borrar a alguien que es **owner** de una
+  organización activa la deja sin dueño/a **en silencio**, sin
+  ningún error que avise. `admin_user_owned_active_orgs`
+  (`0042_admin_user_owned_orgs.sql`) lista esas organizaciones; la
+  action bloquea el borrado si la lista no está vacía, con el
+  nombre de cada una (hay que reasignar el owner o archivarlas
+  primero). También bloquea que el control maestro se borre a sí
+  mismo.
+- UI: mismo criterio que "eliminar permanentemente" una organización
+  — el botón solo aparece si el usuario ya está dado de baja (doble
+  confirmación contra un click accidental sobre algo irreversible).
+
+Verificado en vivo con un usuario descartable creado por SQL directo
+en `auth.users` (no se tocó ninguna cuenta real): con `reports.
+created_by` apuntándolo, un `DELETE FROM auth.users` real corrió sin
+error de FK y la columna quedó en `null` — confirma que
+`auth.admin.deleteUser()` ya no va a fallar por esto. Con el usuario
+como owner de una organización real (borrado apenas terminada la
+prueba, sin dejar rastro), `admin_user_owned_active_orgs` la listó
+correctamente — confirma que la guarda de "no dejar organizaciones
+sin dueño/a" funciona antes de siquiera intentar el borrado.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,

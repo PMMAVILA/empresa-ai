@@ -89,6 +89,56 @@ export async function reactivateUser(userId: string) {
   revalidatePath(`/admin/users/${userId}`);
 }
 
+// Pedido del usuario: además de "Dar de baja" (bloquea el login,
+// no borra nada), eliminar un usuario de verdad. Dos resguardos antes
+// de llamar a la API:
+//   1. Nunca la propia cuenta del control maestro (se dejaría afuera
+//      sin querer, sin nadie más que pueda reactivarla desde acá).
+//   2. Si es owner de alguna organización activa, se bloquea con el
+//      detalle de cuáles — organization_members es on delete cascade,
+//      así que sin este chequeo la organización quedaría sin dueño/a
+//      en silencio, sin ningún error que avise.
+export async function deleteUserPermanently(userId: string) {
+  const { supabase, user } = await requirePlatformAdmin();
+
+  if (userId === user.sub) {
+    redirect(
+      `/admin/users/${userId}?error=` +
+        encodeURIComponent("No podés eliminar tu propia cuenta de control maestro.")
+    );
+  }
+
+  const { data: ownedOrgs } = await supabase.rpc("admin_user_owned_active_orgs", {
+    target_user_id: userId,
+  });
+
+  if (ownedOrgs && ownedOrgs.length > 0) {
+    const nombres = ownedOrgs.map((o: any) => o.org_name).join(", ");
+    redirect(
+      `/admin/users/${userId}?error=` +
+        encodeURIComponent(
+          `Es dueño/a de: ${nombres}. Reasigná el rol de owner a otra persona (o archivá esas organizaciones) antes de eliminarlo permanentemente.`
+        )
+    );
+  }
+
+  let errorMessage: string | null = null;
+  try {
+    const service = createServiceClient();
+    const { error } = await service.auth.admin.deleteUser(userId);
+    if (error) errorMessage = error.message;
+  } catch (err) {
+    errorMessage = err instanceof Error ? err.message : "Error desconocido al eliminar.";
+  }
+
+  if (errorMessage) {
+    redirect(`/admin/users/${userId}?error=` + encodeURIComponent(errorMessage));
+  }
+
+  revalidatePath("/admin/users");
+  redirect("/admin/users");
+}
+
 // full_name es un dato normal de profiles — no hace falta la service
 // role para esto, el cliente normal (con RLS) alcanza.
 export async function updateUserName(userId: string, formData: FormData) {
