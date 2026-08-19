@@ -1284,6 +1284,18 @@ body {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .say strong {
+    font-weight: 700;
+    color: var(--nucleus);
+  }
+  .say code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 176, 32, 0.1);
+    border: 1px solid var(--line);
+  }
   .say-ai {
     background: rgba(255, 246, 224, 0.055);
     border: 1px solid var(--line);

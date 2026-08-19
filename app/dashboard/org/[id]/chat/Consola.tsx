@@ -9,6 +9,7 @@ import Reactor, {
   type AgentState,
 } from "@/components/Reactor";
 import { Icon } from "@/components/Icon";
+import RichText from "@/components/RichText";
 import { subirYLeerAdjunto } from "./actions";
 
 type TableData = { columns: string[]; rows: Record<string, unknown>[] };
@@ -281,7 +282,9 @@ export default function Consola({ orgId }: { orgId: string }) {
                 {me ? "VOS" : "IA"}
               </span>
               <div className="min-w-0">
-                <div className={`say ${me ? "say-me" : "say-ai"}`}>{m.content}</div>
+                <div className={`say ${me ? "say-me" : "say-ai"}`}>
+                  <RichText>{m.content}</RichText>
+                </div>
                 {m.table && <MessageTable table={m.table} />}
                 {m.via && (
                   <div className="via">
