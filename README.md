@@ -1614,6 +1614,55 @@ prueba, sin dejar rastro), `admin_user_owned_active_orgs` la listó
 correctamente — confirma que la guarda de "no dejar organizaciones
 sin dueño/a" funciona antes de siquiera intentar el borrado.
 
+**Bug real reportado por el usuario, ya en producción**: "Database
+error deleting user" al usar "Eliminar permanentemente" sobre una
+cuenta real — la verificación de arriba había usado un usuario de
+prueba recién creado, que nunca disparó ninguna acción auditada, así
+que nunca reprodujo el problema real. El usuario pidió explícitamente
+revisar **todos** los procesos que borran o reemplazan datos, no solo
+parchear este caso puntual — auditoría completa de toda foreign key
+en `delete_rule` `NO ACTION`/`RESTRICT` del schema `public`
+(`0043_fix_remaining_delete_blockers.sql`):
+
+- **Causa real, confirmada reproduciendo el error exacto**:
+  `audit_logs.user_id` referencia `profiles(id)` con `NO ACTION`.
+  `auth.users` cascadea a `profiles` (`on delete cascade`), pero
+  cualquier persona que alguna vez disparó una acción auditada —
+  básicamente cualquiera que usó la app de verdad, cada INSERT/
+  UPDATE/DELETE en una tabla de negocio queda auditado — tiene filas
+  en `audit_logs` con su `user_id`, y Postgres no deja borrar
+  `profiles` mientras algo la siga referenciando con `NO ACTION`. Por
+  eso el usuario de prueba (sin auditoría propia) nunca reproducía
+  el bug, y una cuenta real sí. Pasa a `on delete set null` — mismo
+  criterio que el resto de las columnas "quién lo hizo" de esta
+  pasada: el registro de auditoría tiene que sobrevivir.
+- `organization_members.user_id` tenía un segundo FK (redundante)
+  hacia `profiles(id)` en `NO ACTION`, además del que ya iba a
+  `auth.users` en `CASCADE` — quedaba resuelto por el orden de
+  cascada dentro de la misma transacción, pero era un supuesto frágil
+  para dejar sin corregir. Alineado a `CASCADE`.
+- **Encontrado en la misma auditoría, sin relación al reporte**:
+  `tasks.related_alert_id` en `NO ACTION` — la limpieza automática de
+  alertas resueltas (`lib/alerts/generate.ts`) nunca chequeaba el
+  resultado de su propio `delete()`; con esta FK, una alerta con una
+  tarea vinculada nunca se borraba, y el error descartado en silencio
+  hacía que quedara "activa" para siempre sin ningún aviso. Pasa a
+  `set null` (la tarea conserva su historial) y el `delete()` ahora
+  sí registra el error si vuelve a fallar por otra razón.
+- Revisados también los `.delete()` de clientes/proveedores/
+  productos/transacciones/sedes: ya usan `friendlyDeleteError()`
+  (`lib/supabase/errors.ts`) para traducir un `23503` a un mensaje
+  legible — ese `RESTRICT`/`NO ACTION` ahí es **intencional** (no se
+  puede borrar un producto con historial de transacciones, por
+  ejemplo) y ya estaba bien manejado, no es el mismo bug.
+
+Verificado en vivo reproduciendo el error exacto: usuario descartable
+con una fila real en `audit_logs` apuntándolo (mismo escenario que
+una cuenta real con uso real) → antes de esta migración habría
+fallado; después, el `DELETE FROM auth.users` corrió limpio y la fila
+de auditoría sobrevivió con `user_id: null`. `tsc`/`npm run build`
+limpios.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,

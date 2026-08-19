@@ -93,7 +93,18 @@ export async function generateFinancialAlerts(
   // Se pagó (o dejó de estar vencida) — la alerta ya no aplica.
   for (const alert of existingAlerts ?? []) {
     if (alert.related_entity_id && !stillOverdueIds.has(alert.related_entity_id)) {
-      await supabase.from("alerts").delete().eq("id", alert.id);
+      // Bug real encontrado en la auditoría de "eliminar/reemplazar
+      // datos" (ver README): este delete nunca chequeaba su propio
+      // error. Con tasks.related_alert_id todavía en NO ACTION, una
+      // alerta con una tarea vinculada nunca se borraba y quedaba
+      // "activa" para siempre sin que nada lo avisara — la FK ya se
+      // corrigió a SET NULL, pero el chequeo queda para no repetir
+      // el patrón de tragarse errores en silencio.
+      const { error } = await supabase.from("alerts").delete().eq("id", alert.id);
+      if (error) {
+        console.error(`No se pudo resolver la alerta ${alert.id}:`, error.message);
+        continue;
+      }
       resolved += 1;
     }
   }
