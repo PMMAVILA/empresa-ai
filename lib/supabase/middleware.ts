@@ -39,6 +39,26 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Se recuerda el último negocio visitado para que el login lleve
+  // derecho ahí en vez de a /dashboard, que para quien tiene uno solo
+  // es un menú de un ítem que hay que atravesar en cada sesión.
+  //
+  // Va en una cookie y no en la base a propósito: es una preferencia
+  // de este dispositivo, no un dato del negocio, y así no cuesta una
+  // escritura por navegación.
+  const enOrg = request.nextUrl.pathname.match(
+    /^\/dashboard\/org\/([0-9a-f-]{36})(\/|$)/i
+  );
+  if (enOrg) {
+    supabaseResponse.cookies.set("ultima_org", enOrg[1], {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 60 * 60 * 24 * 90,
+      path: "/",
+    });
+  }
+
   // Devolver supabaseResponse tal cual (o copiar sus cookies a
   // cualquier response de reemplazo) o las sesiones se desincronizan.
   return supabaseResponse;

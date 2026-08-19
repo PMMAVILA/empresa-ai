@@ -80,9 +80,11 @@ export async function connectWhatsApp(formData: FormData) {
   const waId = ((formData.get("wa_id") as string) || "").replace(/[^0-9]/g, "");
   const phoneNumberId = (formData.get("phone_number_id") as string) || "";
 
+  const volverA = `/dashboard/org/${orgId}/preferences`;
+
   if (!orgId || !waId || !phoneNumberId) {
     redirect(
-      "/dashboard/integrations?error=" +
+      volverA + "?error=" +
         encodeURIComponent("Completá tu número de WhatsApp y el Phone Number ID")
     );
   }
@@ -93,13 +95,13 @@ export async function connectWhatsApp(formData: FormData) {
   );
 
   if (error) {
-    redirect("/dashboard/integrations?error=" + encodeURIComponent(error.message));
+    redirect(volverA + "?error=" + encodeURIComponent(error.message));
   }
 
-  revalidatePath("/dashboard/integrations");
+  revalidatePath(volverA);
 }
 
-export async function disconnectWhatsApp() {
+export async function disconnectWhatsApp(orgId: string) {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub as string | undefined;
@@ -109,7 +111,7 @@ export async function disconnectWhatsApp() {
 
   await supabase.from("whatsapp_connections").delete().eq("user_id", userId);
 
-  revalidatePath("/dashboard/integrations");
+  revalidatePath(`/dashboard/org/${orgId}/preferences`);
 }
 
 export async function disconnectGoogle() {
