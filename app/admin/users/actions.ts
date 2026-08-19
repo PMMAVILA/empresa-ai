@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePlatformAdmin } from "@/lib/admin";
 import { createServiceClient } from "@/lib/supabase/service";
+import { sendInviteEmail } from "@/lib/email/resend";
 
 // Gestión de usuarios (control maestro, Parte B): supabase.auth.admin.*
 // exige la service role — pero la autorización sigue pasando PRIMERO
@@ -21,6 +22,18 @@ import { createServiceClient } from "@/lib/supabase/service";
 // redirect() va SIEMPRE afuera del try/catch: internamente funciona
 // tirando su propia excepción especial, y atraparla acá adentro la
 // rompería.
+//
+// Bug real reportado por el usuario: "Falta token_hash o type" al
+// abrir el link de invitación. inviteUserByEmail() manda el correo
+// usando la plantilla "Invite user" del Dashboard de Supabase, que
+// por defecto apunta al endpoint de verificación DE SUPABASE (no a
+// nuestro /auth/confirm) — para corregirlo hay que personalizar esa
+// plantilla, y eso exige plan Pro. En vez de pagarlo (o de mostrar el
+// link para mandarlo a mano — el usuario pidió explícitamente que
+// salga por email real), se evita el mailer de Supabase del todo:
+// generateLink() arma el enlace real (mismo token_hash que usaría el
+// mailer nativo) sin mandar ningún correo, y lib/email/resend.ts lo
+// manda por Resend en su lugar.
 export async function inviteUser(formData: FormData) {
   await requirePlatformAdmin();
   const email = formData.get("email") as string;
@@ -28,10 +41,17 @@ export async function inviteUser(formData: FormData) {
   let errorMessage: string | null = null;
   try {
     const service = createServiceClient();
-    const { error } = await service.auth.admin.inviteUserByEmail(email, {
-      redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/confirm`,
+    const { data, error } = await service.auth.admin.generateLink({
+      type: "invite",
+      email,
     });
-    if (error) errorMessage = error.message;
+    if (error) {
+      errorMessage = error.message;
+    } else {
+      const hashedToken = data.properties?.hashed_token;
+      const inviteLink = `${process.env.NEXT_PUBLIC_SITE_URL}/auth/confirm?token_hash=${hashedToken}&type=invite&next=/dashboard`;
+      await sendInviteEmail(email, inviteLink);
+    }
   } catch (err) {
     errorMessage = err instanceof Error ? err.message : "Error desconocido al invitar.";
   }
@@ -41,6 +61,7 @@ export async function inviteUser(formData: FormData) {
   }
 
   revalidatePath("/admin/users");
+  redirect(`/admin/users?invited=${encodeURIComponent(email)}`);
 }
 
 // No hay "desactivado" nativo en Supabase Auth — ban_duration es el

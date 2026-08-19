@@ -1156,6 +1156,13 @@ Site URL/Redirect URLs en el dashboard de Supabase para que coincidan).
   propio de empresa-ai. **No hay `GOOGLE_REFRESH_TOKEN` fijo acá** —
   cada usuario conecta su propia cuenta desde `/dashboard/integrations`,
   el token se guarda por usuario en `user_integrations`.
+- `RESEND_API_KEY` — invitar usuarios desde el control maestro
+  (`lib/email/resend.ts`). El mailer nativo de Supabase manda ese
+  correo con una plantilla del dashboard que, sin personalizar, no le
+  pasa `token_hash`/`type` a `/auth/confirm` (bug real, ver abajo) —
+  personalizarla exige plan Pro. Se manda por Resend en su lugar
+  (plan gratis: 100/día, 3000/mes). Cuenta gratis en resend.com →
+  API Keys.
 
 `.env.local` está en `.gitignore`, nunca se sube al repositorio.
 
@@ -1662,6 +1669,53 @@ una cuenta real con uso real) → antes de esta migración habría
 fallado; después, el `DELETE FROM auth.users` corrió limpio y la fila
 de auditoría sobrevivió con `user_id: null`. `tsc`/`npm run build`
 limpios.
+
+**Bug real reportado por el usuario**: "Falta token_hash o type" al
+abrir el link de invitación de un usuario nuevo. `inviteUserByEmail()`
+manda ese correo con la plantilla "Invite user" del dashboard de
+Supabase — sin personalizar, el link por defecto (`{{
+.ConfirmationURL }}`) apunta al endpoint de verificación **de
+Supabase**, no a `/auth/confirm` (que ya estaba bien armado para
+recibir `token_hash`/`type` directo, siguiendo el patrón recomendado
+por Supabase). Personalizar esa plantilla exige plan Pro — no
+disponible en este proyecto (probado en vivo: el editor del dashboard
+pide upgrade). Se evita el mailer de Supabase para esto puntual:
+`generateLink()` arma el mismo enlace real (mismo `token_hash` que
+generaría el mailer nativo) sin mandar ningún correo, y
+`lib/email/resend.ts` lo manda por Resend en su lugar (plan gratis:
+100/día, 3000/mes — de sobra para altas de usuarios). Remitente
+`onboarding@resend.dev` por ahora (Resend lo habilita sin verificar
+dominio propio); cambia a un dominio verificado más adelante sin
+tocar el resto del código.
+
+**Pedido explícito de seguimiento**: el usuario pidió no depender de
+Supabase para ningún proceso de verificación por email, no solo
+invitaciones — `app/auth/signup/actions.ts` (alta pública) tenía el
+mismo problema (`supabase.auth.signUp()` dispara la plantilla
+"Confirm signup", con el mismo link roto). Reemplazado por el mismo
+patrón: `service.auth.admin.generateLink({ type: "signup", email,
+password })` crea la cuenta sin confirmar y devuelve el `token_hash`
+en un solo paso — no hace falta un `admin.createUser()` aparte — y
+`lib/email/resend.ts` manda el correo. Es la única acción que crea el
+cliente de service role sin autorizar antes con `requirePlatformAdmin()`
+(documentado en `lib/supabase/service.ts`): el alta pública no tiene
+nada que autorizar, cualquiera puede registrarse, mismo alcance que
+ya tenía el `signUp()` público que reemplaza.
+
+**Límite real de la cuenta gratis de Resend, encontrado al verificar
+en vivo**: sin un dominio propio verificado, Resend en modo sandbox
+solo deja mandar a la dirección exacta de quien creó la cuenta — ni
+siquiera acepta un alias `+` de esa misma bandeja (`nombre+cualquier
+cosa@gmail.com` rebota con «You can only send testing emails to your
+own email address»). El error llegó limpio hasta el banner de
+`/auth/error` gracias al manejo de errores ya armado — confirma que
+el problema es la cuenta de Resend, no el código. Verificado que el
+envío en sí funciona probando directo contra la dirección real del
+usuario (llegó un correo de prueba real). **Para que cualquier
+persona pueda registrarse o ser invitada** (no solo el dueño de la
+cuenta de Resend), hace falta verificar un dominio propio en
+resend.com/domains y cambiar el remitente en `lib/email/resend.ts` —
+pendiente, documentado acá para no perderlo de vista.
 
 ## Patrón de tablas de negocio
 
