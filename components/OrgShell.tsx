@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Ambient from "./Ambient";
 import { Icon, IconSprite, type IconName } from "./Icon";
+import MoreNav, { type MoreNavGroup } from "./MoreNav";
 
 export type OrgSection =
   | "nucleo"
@@ -20,38 +21,83 @@ export type OrgSection =
   | "settings"
   | "locations";
 
-const NAV: { key: OrgSection; icon: IconName; label: string; path: string }[] = [
-  { key: "nucleo", icon: "core", label: "Núcleo", path: "" },
-  { key: "consola", icon: "bolt", label: "Consola", path: "/chat" },
-  { key: "customers", icon: "users", label: "Clientes", path: "/customers" },
-  { key: "suppliers", icon: "truck", label: "Proveedores", path: "/suppliers" },
-  { key: "products", icon: "box", label: "Productos", path: "/products" },
-  { key: "transactions", icon: "flow", label: "Transacciones", path: "/transactions" },
-  { key: "inventory", icon: "layers", label: "Inventario", path: "/inventory" },
-  { key: "documents", icon: "file", label: "Documentos", path: "/documents" },
-  { key: "photos", icon: "image", label: "Fotos", path: "/photos" },
-  { key: "audit", icon: "shield", label: "Auditoría", path: "/audit" },
-  // Rutas de los Pasos 19-22: el riel las tiene que conocer o quedan
-  // accesibles sólo por URL.
-  { key: "tasks", icon: "check", label: "Tareas", path: "/tasks" },
-  { key: "alerts", icon: "alert", label: "Alertas", path: "/alerts" },
-  { key: "reports", icon: "trend", label: "Reportes", path: "/reports" },
-  { key: "preferences", icon: "cog", label: "Preferencias", path: "/preferences" },
-  // Paso 23 (Freemium): plan y uso de la organización.
-  { key: "settings", icon: "layout", label: "Plan", path: "/settings" },
-  // Paso 27: sedes/sucursales — solo relevante para organizaciones
-  // con más de un local (ej. Amaranta Perfumería), pero el riel es
-  // el mismo para todas.
-  { key: "locations", icon: "grip", label: "Sedes", path: "/locations" },
+type NavItem = { key: OrgSection; icon: IconName; label: string; path: string };
+
+/**
+ * Los dieciséis destinos, agrupados por para qué se entra a cada uno.
+ *
+ * La lista era plana y creció de nueve a dieciséis: dejó de ser una
+ * lista y pasó a ser un menú, y un menú necesita grupos. Con dieciséis
+ * ítems de 46px el riel pedía 956px de alto y ya no entraba en una
+ * ventana normal (de ahí el `overflow-y:auto` defensivo del Paso 27,
+ * que resolvía el síntoma).
+ */
+const GRUPOS: { label: string; items: NavItem[] }[] = [
+  {
+    label: "Núcleo",
+    items: [
+      { key: "nucleo", icon: "core", label: "Núcleo", path: "" },
+      { key: "consola", icon: "bolt", label: "Consola", path: "/chat" },
+    ],
+  },
+  {
+    label: "Operación",
+    items: [
+      { key: "transactions", icon: "flow", label: "Transacciones", path: "/transactions" },
+      { key: "customers", icon: "users", label: "Clientes", path: "/customers" },
+      { key: "suppliers", icon: "truck", label: "Proveedores", path: "/suppliers" },
+      { key: "products", icon: "box", label: "Productos", path: "/products" },
+      { key: "inventory", icon: "layers", label: "Inventario", path: "/inventory" },
+      { key: "documents", icon: "file", label: "Documentos", path: "/documents" },
+      { key: "photos", icon: "image", label: "Fotos", path: "/photos" },
+    ],
+  },
+  {
+    label: "Inteligencia",
+    items: [
+      { key: "tasks", icon: "check", label: "Tareas", path: "/tasks" },
+      { key: "alerts", icon: "alert", label: "Alertas", path: "/alerts" },
+      { key: "reports", icon: "trend", label: "Reportes", path: "/reports" },
+    ],
+  },
+  {
+    label: "Configuración",
+    // Un solo destino: Plan, Equipo, Sedes, Preferencias y Auditoría
+    // son pestañas de la misma pantalla (ver SettingsTabs). Ocupaban
+    // cuatro casilleros del riel al mismo nivel que Clientes o
+    // Inventario — cosas que se tocan una vez cada varios meses
+    // compitiendo con las de todos los días.
+    items: [{ key: "settings", icon: "cog", label: "Configuración", path: "/settings" }],
+  },
 ];
+
+/** Vistas que ahora son pestañas de Configuración. Si el rol de quien
+ *  mira tiene denegada `settings` pero alguna de estas permitida, el
+ *  riel apunta a la primera que sí puede ver — si no, no habría forma
+ *  de llegar a ella. */
+const PESTANAS_CONFIG: { key: OrgSection; path: string }[] = [
+  { key: "settings", path: "/settings" },
+  { key: "locations", path: "/locations" },
+  { key: "preferences", path: "/preferences" },
+  { key: "audit", path: "/audit" },
+];
+
+const NAV: NavItem[] = GRUPOS.flatMap((g) => g.items);
+
+/**
+ * Los cuatro que se usan a diario y quedan fijos en la barra inferior.
+ * El quinto lugar es "Más", que abre el resto (ver MoreNav).
+ */
+const FIJOS_MOVIL: OrgSection[] = ["nucleo", "consola", "transactions", "customers"];
 
 /**
  * Cromo compartido de las pantallas de una organización: riel de
  * navegación, barra superior y capa de ambiente.
  *
- * En pantallas chicas el riel pasa a ser una barra inferior con los
- * primeros cinco destinos (el máximo que admite una bottom-nav antes
- * de volverse ilegible); el resto queda accesible desde el Núcleo.
+ * En pantallas chicas el riel pasa a ser una barra inferior con cuatro
+ * destinos fijos —con etiqueta de texto, porque sin mouse no hay
+ * globos de ayuda y un icono mudo es un icono que nadie toca— más un
+ * botón "Más" con todo el resto.
  */
 export default function OrgShell({
   orgId,
@@ -71,38 +117,107 @@ export default function OrgShell({
   children: React.ReactNode;
 }) {
   const initials = (email ?? "?").slice(0, 2).toUpperCase();
-  const visibleNav = deniedViews?.length
-    ? NAV.filter((n) => n.key === "nucleo" || !deniedViews.includes(n.key))
-    : NAV;
+  const permitido = (key: OrgSection) =>
+    key === "nucleo" || !deniedViews?.includes(key);
+
+  const visibleNav = NAV.filter((n) => permitido(n.key));
+  const fijos = visibleNav.filter((n) => FIJOS_MOVIL.includes(n.key));
+
+  // Riel de escritorio: los mismos grupos, ya filtrados por rol.
+  const configPermitida = PESTANAS_CONFIG.find((t) => permitido(t.key));
+  // Las pantallas de configuración siguen declarando su propia sección
+  // (`preferences`, `audit`, …) porque sus rutas no cambiaron, pero en
+  // el riel las representa un único ítem: sin esto, estando en
+  // Preferencias no se marcaba nada como activo.
+  const enConfig = PESTANAS_CONFIG.some((t) => t.key === section);
+  const activo = (n: NavItem) =>
+    n.key === "settings" ? enConfig : section === n.key;
+  const resolverPath = (n: NavItem) =>
+    n.key === "settings" ? (configPermitida?.path ?? n.path) : n.path;
+
+  const gruposVisibles = GRUPOS.map((g) => ({
+    label: g.label,
+    items: g.items.filter((n) =>
+      n.key === "settings" ? !!configPermitida : permitido(n.key)
+    ),
+  })).filter((g) => g.items.length > 0);
+
+  // El resto va a la hoja de "Más". Se calcula desde los grupos para
+  // que la hoja conserve la misma agrupación que el riel.
+  const restoAgrupado: MoreNavGroup[] = GRUPOS.map((g) => ({
+    label: g.label,
+    items: g.items
+      .filter((n) =>
+        n.key === "settings"
+          ? !!configPermitida
+          : permitido(n.key) && !FIJOS_MOVIL.includes(n.key)
+      )
+      .map((n) => ({
+        href: `/dashboard/org/${orgId}${resolverPath(n)}`,
+        icon: n.icon,
+        label: n.label,
+        current: activo(n),
+      })),
+  })).filter((g) => g.items.length > 0);
 
   return (
     <>
       <IconSprite />
       <Ambient />
 
-      <div className="relative z-10 grid min-h-dvh grid-cols-1 md:grid-cols-[76px_1fr]">
+      <div className="relative z-10 grid min-h-dvh grid-cols-1 md:grid-cols-[188px_1fr]">
+        {/* Riel de escritorio, agrupado y con etiquetas */}
         <nav
           aria-label="Secciones de la organización"
-          className="rail fixed inset-x-0 bottom-0 z-40 h-auto w-full flex-row justify-around border-r-0 border-t px-3 py-2 md:sticky md:inset-auto md:h-dvh md:w-auto md:flex-col md:justify-start md:border-r md:border-t-0 md:px-0 md:py-4"
+          className="rail rail-grouped sticky top-0 z-40 hidden h-dvh flex-col justify-start border-r md:flex"
         >
           <Link
             href="/dashboard"
-            className="mark hidden no-underline md:grid"
+            className="mark grid no-underline"
             aria-label="Mis organizaciones"
           >
             N
           </Link>
-          {visibleNav.map((n, i) => (
+          {gruposVisibles.map((g) => (
+            <section key={g.label}>
+              {/* Un grupo de un solo ítem que se llama igual que el
+                  grupo no necesita rótulo: sería "CONFIGURACIÓN" sobre
+                  "Configuración". */}
+              {!(g.items.length === 1 && g.items[0].label === g.label) && (
+                <p className="rail-group-label">{g.label}</p>
+              )}
+              {g.items.map((n) => (
+                <Link
+                  key={n.key}
+                  href={`/dashboard/org/${orgId}${resolverPath(n)}`}
+                  className="rail-link no-underline"
+                  aria-current={activo(n) ? "page" : undefined}
+                >
+                  <Icon name={n.icon} size={16} />
+                  {n.label}
+                </Link>
+              ))}
+            </section>
+          ))}
+        </nav>
+
+        {/* Barra inferior de móvil */}
+        <nav
+          aria-label="Secciones de la organización"
+          className="dock md:hidden"
+        >
+          {fijos.map((n) => (
             <Link
               key={n.key}
               href={`/dashboard/org/${orgId}${n.path}`}
-              className={`nav-btn no-underline ${i >= 5 ? "hidden md:grid" : ""}`}
-              data-tip={n.label}
+              className="nav-btn nav-btn-labeled no-underline"
               aria-current={section === n.key ? "page" : undefined}
             >
               <Icon name={n.icon} />
+              <span>{n.label}</span>
             </Link>
           ))}
+          {restoAgrupado.length > 0 && <MoreNav groups={restoAgrupado} />}
         </nav>
 
         <div className="min-w-0">

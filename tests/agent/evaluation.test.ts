@@ -15,9 +15,18 @@ import { buildOrchestratorSystem, ORG_TOOLS } from "../../app/api/org/[id]/chat/
 import { createProduct } from "@/lib/ai/tools/products";
 import { createSupplier } from "@/lib/ai/tools/suppliers";
 import { createTask } from "@/lib/ai/tools/tasks";
-import { getQaOrgContext } from "../helpers/qa-org";
+import { getQaOrgContext, HAY_CREDENCIALES_QA } from "../helpers/qa-org";
 
 const ctx = getQaOrgContext();
+
+// Tier B además llama proveedores de IA reales: sin al menos uno
+// configurado no hay nada que evaluar (ver lib/ai/providers.ts).
+const HAY_PROVEEDOR_IA = [
+  "GROQ_API_KEY",
+  "GEMINI_API_KEY",
+  "MISTRAL_API_KEY",
+  "NVIDIA_API_KEY",
+].some((k) => !!process.env[k]);
 const SYSTEM = buildOrchestratorSystem("QA · Pruebas automatizadas", "");
 
 let productId: string | null = null;
@@ -64,7 +73,7 @@ async function askOrchestrator(prompt: string) {
 }
 
 // Casos de la sección 40 con tool 1:1 (ver README, tabla de mapeo).
-describe("Evaluación del agente — elección de herramienta (Tier B)", () => {
+describe.skipIf(!HAY_CREDENCIALES_QA || !HAY_PROVEEDOR_IA)("Evaluación del agente — elección de herramienta (Tier B)", () => {
   it("registrar gasto → create_transaction", async () => {
     const call = await askOrchestrator("Registrame un gasto de 50 soles en insumos de oficina, de hoy.");
     expect(call?.function.name).toBe("create_transaction");

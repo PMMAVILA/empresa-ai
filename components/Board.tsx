@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { Icon, type IconName } from "./Icon";
 
 export type BoardItem = {
@@ -16,6 +17,13 @@ export type BoardItem = {
   icon: IconName;
   /** Ancho en columnas de 12. Ignorado cuando el tablero es una columna. */
   span?: number;
+  /**
+   * Sección que abre el encabezado del widget. Sin esto el widget
+   * plantea una pregunta ("hay 2 movimientos sin cobrar") y deja al
+   * usuario sin forma de ir a resolverla — que era el estado del
+   * Núcleo entero: ni un solo enlace saliente en toda la pantalla.
+   */
+  href?: string;
   node: ReactNode;
 };
 
@@ -312,10 +320,27 @@ export default function Board({
               }}
             >
               <header className="w-head">
-                <span className="w-icon">
-                  <Icon name={item.icon} size={14} />
-                </span>
-                <span className="label flex-1 truncate">{item.title}</span>
+                {item.href && !arranging ? (
+                  // Mientras se reordena el tablero el encabezado deja
+                  // de ser un enlace: ahí el gesto esperado es arrastrar,
+                  // no navegar (y onPointerDown sólo arrastra cuando
+                  // `arranging` está activo, así que fuera de ese modo
+                  // no compiten entre sí).
+                  <Link href={item.href} className="w-open no-underline">
+                    <span className="w-icon">
+                      <Icon name={item.icon} size={14} />
+                    </span>
+                    <span className="label truncate">{item.title}</span>
+                    <Icon name="back" size={12} />
+                  </Link>
+                ) : (
+                  <>
+                    <span className="w-icon">
+                      <Icon name={item.icon} size={14} />
+                    </span>
+                    <span className="label flex-1 truncate">{item.title}</span>
+                  </>
+                )}
                 {arranging && columns === 12 && (
                   <button
                     type="button"

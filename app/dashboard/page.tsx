@@ -76,11 +76,18 @@ export default async function DashboardPage() {
           </header>
 
           {hasPendingRequest && (
-            <div className="relative z-10 mb-3 flex flex-col gap-1 rounded-lg border px-3 py-2.5 text-sm" style={{ borderColor: "rgba(255,176,32,.35)", background: "rgba(255,176,32,.08)" }}>
+            // Desde la migración 0040 la revisión del control maestro
+            // ya no bloquea: el negocio se usa desde el momento en que
+            // se crea y aparece en la lista de arriba. Este aviso pasa
+            // a ser informativo — antes decía "está esperando la
+            // aprobación", que era lo único que veía alguien recién
+            // llegado y no tenía nada que abrir.
+            <div className="relative z-10 mb-3 flex flex-col gap-1 rounded-lg border px-3 py-2.5 text-sm" style={{ borderColor: "rgba(111,168,220,.3)", background: "rgba(46,90,136,.12)" }}>
               {(pendingRequests ?? []).map((r: any) => (
                 <p key={r.request_id}>
-                  Tu negocio <strong>"{r.org_name}"</strong> está esperando la
-                  aprobación de un control maestro de la plataforma.
+                  <strong>"{r.org_name}"</strong> ya está activo y lo podés usar.
+                  Queda una revisión de rutina de la plataforma, sin nada que
+                  hagas de tu lado.
                 </p>
               ))}
             </div>

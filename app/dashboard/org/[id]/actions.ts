@@ -22,10 +22,13 @@ export async function addMember(orgId: string, formData: FormData) {
 
   if (error) {
     redirect(
-      `/dashboard/org/${orgId}?error=` + encodeURIComponent(error.message)
+      `/dashboard/org/${orgId}/settings/team?error=` + encodeURIComponent(error.message)
     );
   }
 
+  revalidatePath(`/dashboard/org/${orgId}/settings/team`);
+  // El Núcleo muestra el equipo en modo lectura: también hay que
+  // refrescarlo o queda con la lista vieja.
   revalidatePath(`/dashboard/org/${orgId}`);
 }
 
@@ -38,7 +41,7 @@ export async function leaveAsAdmin(orgId: string) {
 
   if (error) {
     redirect(
-      `/dashboard/org/${orgId}?error=` + encodeURIComponent(error.message)
+      `/dashboard/org/${orgId}/settings/team?error=` + encodeURIComponent(error.message)
     );
   }
 
@@ -61,9 +64,12 @@ export async function removeMember(orgId: string, memberUserId: string) {
 
   if (error) {
     redirect(
-      `/dashboard/org/${orgId}?error=` + encodeURIComponent(error.message)
+      `/dashboard/org/${orgId}/settings/team?error=` + encodeURIComponent(error.message)
     );
   }
 
+  revalidatePath(`/dashboard/org/${orgId}/settings/team`);
+  // El Núcleo muestra el equipo en modo lectura: también hay que
+  // refrescarlo o queda con la lista vieja.
   revalidatePath(`/dashboard/org/${orgId}`);
 }

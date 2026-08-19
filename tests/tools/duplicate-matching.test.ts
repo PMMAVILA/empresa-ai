@@ -5,9 +5,9 @@ import { describe, it, expect, afterEach } from "vitest";
 import { createSupplier } from "@/lib/ai/tools/suppliers";
 import { createTransaction } from "@/lib/ai/tools/transactions";
 import { findDuplicateCandidateTransactions } from "@/lib/documents/duplicate-matching";
-import { getQaOrgContext } from "../helpers/qa-org";
+import { getQaOrgContext, HAY_CREDENCIALES_QA } from "../helpers/qa-org";
 
-describe("findDuplicateCandidateTransactions — detectar duplicado", () => {
+describe.skipIf(!HAY_CREDENCIALES_QA)("findDuplicateCandidateTransactions — detectar duplicado", () => {
   const ctx = getQaOrgContext();
   let supplierId: string | null = null;
   let transactionId: string | null = null;

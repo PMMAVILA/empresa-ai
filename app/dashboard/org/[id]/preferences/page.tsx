@@ -1,5 +1,6 @@
 import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
+import SettingsTabs from "@/components/SettingsTabs";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel } from "@/components/Page";
 import { savePreferences } from "./actions";
@@ -36,6 +37,7 @@ export default async function PreferencesPage(
         title="PREFERENCIAS"
         description="Son solo tuyas — otros miembros de la organización no las ven ni las comparten."
       />
+      <SettingsTabs orgId={params.id} active="preferences" deniedViews={deniedViews} />
       <ErrorBanner message={searchParams.error} />
 
       <Panel title="Tus preferencias" icon="cog">
