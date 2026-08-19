@@ -1546,6 +1546,36 @@ después de unirse; un owner regular de esa misma organización (no
 control maestro) sigue sin poder verla — la relajación es exclusiva
 del control maestro, no general.
 
+**Dos bugs reportados por el usuario, mismo momento**:
+
+1. *"Se ven todas en blanco. Difícil de trabajar"* — los `<select>`
+   heredan el color de texto claro del tema (`app/globals.css`), pero
+   el popup nativo de `<option>` no hereda su fondo oscuro (lo pinta
+   el navegador/SO aparte) — texto claro sobre blanco, casi
+   ilegible. Arreglado con una regla explícita `select option {
+   background: var(--panel); color: var(--nucleus); }` — Chrome/
+   Firefox/Edge sí la respetan puesta directo en `<option>`, aunque
+   ignoren el `background` heredado del `<select>`. Confirmado leyendo
+   el estilo computado real en el navegador (el popup nativo no es
+   capturable por captura de pantalla automatizada).
+
+2. *"ERROR 3485824322" al eliminar (dar de baja) un usuario* — ese
+   número es el "digest" que Next.js le pone a una excepción **no
+   controlada** en producción (tapa el mensaje real por seguridad, a
+   diferencia de un `{error}` manejado que sí se mostraba como texto
+   legible). `createServiceClient()` tira una excepción de verdad si
+   falta la env var de la service role, y una falla de red de
+   `auth.admin.*` también puede llegar como excepción — ninguna de
+   las dos estaba atrapada. `inviteUser`/`banUser`/`reactivateUser`
+   (`app/admin/users/actions.ts`) ahora envuelven la llamada en
+   `try/catch` y muestran el mensaje real en vez de una pantalla en
+   blanco (`redirect()` se llama siempre afuera del `try/catch` —
+   atraparlo ahí adentro rompería su propio mecanismo interno). No se
+   pudo confirmar la causa de fondo exacta contra los logs de Vercel
+   (el proyecto real no apareció en la integración de esta sesión) —
+   el arreglo aplicado hace que, sea cual sea la causa, el próximo
+   intento muestre el motivo real en vez de un número opaco.
+
 ## Patrón de tablas de negocio
 
 Toda tabla de negocio nueva (Paso 6 en adelante: `customers`,

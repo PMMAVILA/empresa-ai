@@ -11,17 +11,33 @@ import { createServiceClient } from "@/lib/supabase/service";
 // service role recién se crea después de esa validación, nunca antes,
 // mismo criterio que ya usa el webhook de WhatsApp.
 
+// Bug real reportado por el usuario: "ERROR 3485824322" — ese número
+// es el "digest" que Next.js le pone a una excepción NO controlada en
+// producción (tapa el mensaje real por seguridad). createServiceClient()
+// tira una excepción de verdad (no un {error}) si falta la env var, y
+// cualquier falla de red de la API de auth.admin.* también puede
+// llegar como excepción — sin try/catch, cualquiera de las dos
+// rompía la Server Action entera en vez de mostrar un error legible.
+// redirect() va SIEMPRE afuera del try/catch: internamente funciona
+// tirando su propia excepción especial, y atraparla acá adentro la
+// rompería.
 export async function inviteUser(formData: FormData) {
   await requirePlatformAdmin();
   const email = formData.get("email") as string;
 
-  const service = createServiceClient();
-  const { error } = await service.auth.admin.inviteUserByEmail(email, {
-    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/confirm`,
-  });
+  let errorMessage: string | null = null;
+  try {
+    const service = createServiceClient();
+    const { error } = await service.auth.admin.inviteUserByEmail(email, {
+      redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/confirm`,
+    });
+    if (error) errorMessage = error.message;
+  } catch (err) {
+    errorMessage = err instanceof Error ? err.message : "Error desconocido al invitar.";
+  }
 
-  if (error) {
-    redirect("/admin/users?error=" + encodeURIComponent(error.message));
+  if (errorMessage) {
+    redirect("/admin/users?error=" + encodeURIComponent(errorMessage));
   }
 
   revalidatePath("/admin/users");
@@ -32,13 +48,19 @@ export async function inviteUser(formData: FormData) {
 export async function banUser(userId: string) {
   await requirePlatformAdmin();
 
-  const service = createServiceClient();
-  const { error } = await service.auth.admin.updateUserById(userId, {
-    ban_duration: "876000h", // ~100 años
-  });
+  let errorMessage: string | null = null;
+  try {
+    const service = createServiceClient();
+    const { error } = await service.auth.admin.updateUserById(userId, {
+      ban_duration: "876000h", // ~100 años
+    });
+    if (error) errorMessage = error.message;
+  } catch (err) {
+    errorMessage = err instanceof Error ? err.message : "Error desconocido al dar de baja.";
+  }
 
-  if (error) {
-    redirect("/admin/users?error=" + encodeURIComponent(error.message));
+  if (errorMessage) {
+    redirect("/admin/users?error=" + encodeURIComponent(errorMessage));
   }
 
   revalidatePath("/admin/users");
@@ -48,13 +70,19 @@ export async function banUser(userId: string) {
 export async function reactivateUser(userId: string) {
   await requirePlatformAdmin();
 
-  const service = createServiceClient();
-  const { error } = await service.auth.admin.updateUserById(userId, {
-    ban_duration: "none",
-  });
+  let errorMessage: string | null = null;
+  try {
+    const service = createServiceClient();
+    const { error } = await service.auth.admin.updateUserById(userId, {
+      ban_duration: "none",
+    });
+    if (error) errorMessage = error.message;
+  } catch (err) {
+    errorMessage = err instanceof Error ? err.message : "Error desconocido al reactivar.";
+  }
 
-  if (error) {
-    redirect("/admin/users?error=" + encodeURIComponent(error.message));
+  if (errorMessage) {
+    redirect("/admin/users?error=" + encodeURIComponent(errorMessage));
   }
 
   revalidatePath("/admin/users");

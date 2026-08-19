@@ -64,6 +64,16 @@ body {
     @apply bg-core-panel text-core-nucleus border-core-amber/25 rounded-md px-3 py-2;
   }
 
+  /* El <select> hereda color de texto claro del bloque de arriba,
+     pero el popup nativo de <option> no hereda su fondo (lo pinta el
+     SO/navegador aparte) — sin esto queda texto claro sobre blanco,
+     casi ilegible (reportado por el usuario). Chrome/Firefox/Edge sí
+     respetan background/color puestos directo en <option>. */
+  select option {
+    background: var(--panel);
+    color: var(--nucleus);
+  }
+
   input::placeholder,
   textarea::placeholder {
     @apply text-core-nucleus/40;
