@@ -2,9 +2,9 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { createProduct } from "@/lib/ai/tools/products";
 import { getInventoryStatus } from "@/lib/ai/tools/inventory";
-import { getQaOrgContext } from "../helpers/qa-org";
+import { getQaOrgContext, HAY_CREDENCIALES_QA } from "../helpers/qa-org";
 
-describe("get_inventory_status — consultar inventario", () => {
+describe.skipIf(!HAY_CREDENCIALES_QA)("get_inventory_status — consultar inventario", () => {
   const ctx = getQaOrgContext();
   let productId: string | null = null;
 

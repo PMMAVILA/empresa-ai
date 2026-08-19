@@ -1,0 +1,49 @@
+# Verificación automática de cada PR y de main.
+#
+# Hasta acá el repo no tenía ningún workflow: el único check que corría
+# sobre un PR era el bot de comentarios de Vercel, que no compila ni
+# prueba nada. Nada impedía mergear algo que no tipara o no buildeara.
+#
+# Los tres pasos corren SIN secretos a propósito, para que el resultado
+# sea reproducible por cualquiera: `npm test` son las pruebas unitarias
+# (lógica pura, sin base), y `next build` no necesita las variables de
+# Supabase porque todas las rutas de la app son dinámicas.
+#
+# Las pruebas de integración (tests/tools) y la evaluación del agente
+# (tests/agent) NO corren acá: usan service role contra el proyecto
+# real y llaman proveedores de IA con cuota. Se saltean solas cuando
+# faltan las credenciales, así que agregarlas sería sumar un paso que
+# no verifica nada. Van a mano con `npm run test:integration`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Un push nuevo sobre la misma rama cancela la corrida anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Pruebas unitarias
+        run: npm test
+
+      - name: Build
+        run: npm run build

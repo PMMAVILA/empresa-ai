@@ -1,9 +1,9 @@
 // Tier A (Paso 26) — "crear tarea" (sección 40 de la spec).
 import { describe, it, expect, afterEach } from "vitest";
 import { createTask, findTasks } from "@/lib/ai/tools/tasks";
-import { getQaOrgContext } from "../helpers/qa-org";
+import { getQaOrgContext, HAY_CREDENCIALES_QA } from "../helpers/qa-org";
 
-describe("create_task / find_tasks — crear tarea", () => {
+describe.skipIf(!HAY_CREDENCIALES_QA)("create_task / find_tasks — crear tarea", () => {
   const ctx = getQaOrgContext();
   let createdId: string | null = null;
   const title = `[QA] Tarea ${crypto.randomUUID().slice(0, 8)}`;

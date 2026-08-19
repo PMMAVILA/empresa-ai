@@ -3,9 +3,9 @@
 // lo que crea.
 import { describe, it, expect, afterEach } from "vitest";
 import { createTransaction } from "@/lib/ai/tools/transactions";
-import { getQaOrgContext } from "../helpers/qa-org";
+import { getQaOrgContext, HAY_CREDENCIALES_QA } from "../helpers/qa-org";
 
-describe("create_transaction — registrar gasto", () => {
+describe.skipIf(!HAY_CREDENCIALES_QA)("create_transaction — registrar gasto", () => {
   const ctx = getQaOrgContext();
   let createdId: string | null = null;
 

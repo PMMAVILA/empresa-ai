@@ -4,9 +4,9 @@
 // la pena cubrirla igual, por eso queda en Tier A y no en Tier B.
 import { describe, it, expect, afterEach } from "vitest";
 import { createReport } from "@/lib/ai/tools/reports";
-import { getQaOrgContext } from "../helpers/qa-org";
+import { getQaOrgContext, HAY_CREDENCIALES_QA } from "../helpers/qa-org";
 
-describe("create_report — crear reporte", () => {
+describe.skipIf(!HAY_CREDENCIALES_QA)("create_report — crear reporte", () => {
   const ctx = getQaOrgContext();
   let createdId: string | null = null;
 
