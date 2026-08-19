@@ -57,6 +57,14 @@ export default async function ProductsPage(
               <Field label="Precio" name="price" type="number" step="0.01" placeholder="0.00" />
               <Field label="Costo" name="cost" type="number" step="0.01" placeholder="0.00" />
             </div>
+            <Field
+              label="Stock mínimo"
+              name="min_stock"
+              type="number"
+              step="0.01"
+              placeholder="Sin alerta"
+              hint="Te avisa cuando queden estas unidades o menos. Vacío = no avisar."
+            />
             <button type="submit" className="btn-hud btn-hud-primary mt-1">Agregar producto</button>
           </form>
         </Panel>

@@ -25,6 +25,7 @@ export default async function NucleoPage(
     { data: payments },
     { data: inventoryRows },
     { data: members },
+    { data: alertas },
   ] = await Promise.all([
     supabase
       .from("transactions")
@@ -43,6 +44,15 @@ export default async function NucleoPage(
       .from("organization_members")
       .select("id, role, user_id, agent_code, profiles(email, full_name)")
       .eq("organization_id", params.id),
+    // Las alertas se generaban todas las noches y se quedaban en la
+    // tabla: el Núcleo no las mostraba y en el celular la sección
+    // está dentro de "Más". O sea que el producto avisaba sólo si
+    // alguien se acordaba de ir a preguntar.
+    supabase
+      .from("alerts")
+      .select("id, type, priority, message")
+      .eq("organization_id", params.id)
+      .is("dismissed_at", null),
   ]);
 
   const tx = (allTx ?? []) as any[];
@@ -148,7 +158,60 @@ export default async function NucleoPage(
     </p>
   );
 
+  // Las críticas y altas primero: son las que justifican interrumpir.
+  const RANGO: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+  const alertasOrdenadas = [...((alertas ?? []) as any[])].sort(
+    (a, b) => (RANGO[b.priority] ?? 0) - (RANGO[a.priority] ?? 0)
+  );
+  const urgentes = alertasOrdenadas.filter((a) =>
+    ["critical", "high"].includes(a.priority)
+  ).length;
+
   const widgets: BoardItem[] = [
+    {
+      id: "alertas",
+      title: urgentes > 0 ? `Alertas · ${urgentes} urgente${urgentes === 1 ? "" : "s"}` : "Alertas",
+      icon: "alert",
+      span: 12,
+      href: `/dashboard/org/${params.id}/alerts`,
+      node:
+        alertasOrdenadas.length === 0 ? (
+          vacio("Nada que requiera tu atención ahora mismo.")
+        ) : (
+          <div className="rows relative z-10">
+            {alertasOrdenadas.slice(0, 4).map((a) => (
+              <div key={a.id} className="row">
+                <div className="row-main">
+                  <div className="row-t">{a.message}</div>
+                </div>
+                <div
+                  className="row-v"
+                  style={{
+                    color: ["critical", "high"].includes(a.priority)
+                      ? "var(--spark)"
+                      : a.priority === "medium"
+                        ? "var(--amber)"
+                        : "var(--ink-3)",
+                  }}
+                >
+                  {a.priority === "critical"
+                    ? "Crítica"
+                    : a.priority === "high"
+                      ? "Alta"
+                      : a.priority === "medium"
+                        ? "Media"
+                        : "Baja"}
+                </div>
+              </div>
+            ))}
+            {alertasOrdenadas.length > 4 && (
+              <p className="row-s pt-1">
+                y {alertasOrdenadas.length - 4} más
+              </p>
+            )}
+          </div>
+        ),
+    },
     {
       id: "pulso",
       href: `/dashboard/org/${params.id}/transactions`,
