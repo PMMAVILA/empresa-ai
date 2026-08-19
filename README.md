@@ -1156,13 +1156,12 @@ Site URL/Redirect URLs en el dashboard de Supabase para que coincidan).
   propio de empresa-ai. **No hay `GOOGLE_REFRESH_TOKEN` fijo acá** —
   cada usuario conecta su propia cuenta desde `/dashboard/integrations`,
   el token se guarda por usuario en `user_integrations`.
-- `RESEND_API_KEY` — invitar usuarios desde el control maestro
-  (`lib/email/resend.ts`). El mailer nativo de Supabase manda ese
-  correo con una plantilla del dashboard que, sin personalizar, no le
-  pasa `token_hash`/`type` a `/auth/confirm` (bug real, ver abajo) —
-  personalizarla exige plan Pro. Se manda por Resend en su lugar
-  (plan gratis: 100/día, 3000/mes). Cuenta gratis en resend.com →
-  API Keys.
+- Invitar usuarios y alta pública mandan el email nativo de Supabase
+  tal cual (sin personalizar la plantilla, sin plan Pro) — no hace
+  falta ninguna variable de entorno nueva para esto. Ver "Fix real y
+  gratis del link de confirmación" más abajo (se probó primero con
+  Resend como proveedor aparte; se descartó por el límite de su
+  sandbox gratuito).
 
 `.env.local` está en `.gitignore`, nunca se sube al repositorio.
 
@@ -1675,47 +1674,77 @@ abrir el link de invitación de un usuario nuevo. `inviteUserByEmail()`
 manda ese correo con la plantilla "Invite user" del dashboard de
 Supabase — sin personalizar, el link por defecto (`{{
 .ConfirmationURL }}`) apunta al endpoint de verificación **de
-Supabase**, no a `/auth/confirm` (que ya estaba bien armado para
-recibir `token_hash`/`type` directo, siguiendo el patrón recomendado
-por Supabase). Personalizar esa plantilla exige plan Pro — no
-disponible en este proyecto (probado en vivo: el editor del dashboard
-pide upgrade). Se evita el mailer de Supabase para esto puntual:
-`generateLink()` arma el mismo enlace real (mismo `token_hash` que
-generaría el mailer nativo) sin mandar ningún correo, y
-`lib/email/resend.ts` lo manda por Resend en su lugar (plan gratis:
-100/día, 3000/mes — de sobra para altas de usuarios). Remitente
-`onboarding@resend.dev` por ahora (Resend lo habilita sin verificar
-dominio propio); cambia a un dominio verificado más adelante sin
-tocar el resto del código.
+Supabase**, no a `/auth/confirm` directo. Personalizar esa plantilla
+para que pase `token_hash`/`type` exige plan Pro — no disponible en
+este proyecto (probado en vivo: el editor del dashboard pide
+upgrade).
 
-**Pedido explícito de seguimiento**: el usuario pidió no depender de
-Supabase para ningún proceso de verificación por email, no solo
-invitaciones — `app/auth/signup/actions.ts` (alta pública) tenía el
-mismo problema (`supabase.auth.signUp()` dispara la plantilla
-"Confirm signup", con el mismo link roto). Reemplazado por el mismo
-patrón: `service.auth.admin.generateLink({ type: "signup", email,
-password })` crea la cuenta sin confirmar y devuelve el `token_hash`
-en un solo paso — no hace falta un `admin.createUser()` aparte — y
-`lib/email/resend.ts` manda el correo. Es la única acción que crea el
-cliente de service role sin autorizar antes con `requirePlatformAdmin()`
-(documentado en `lib/supabase/service.ts`): el alta pública no tiene
-nada que autorizar, cualquiera puede registrarse, mismo alcance que
-ya tenía el `signUp()` público que reemplaza.
+**Primer intento (descartado)**: evitar el mailer de Supabase del
+todo — `generateLink()` arma el link real sin mandar el correo, y un
+proveedor aparte (Resend, plan gratis) lo manda en su lugar. Andaba
+para invitaciones y alta pública, pero **sin un dominio propio
+verificado, el sandbox gratuito de Resend solo entrega a la dirección
+exacta del dueño de la cuenta** — ni siquiera acepta un alias `+` de
+esa misma bandeja (confirmado en vivo: "You can only send testing
+emails to your own email address"). Bloqueaba invitar o dar de alta a
+cualquier persona que no fuera el dueño de la cuenta de Resend —
+inaceptable para un producto real. Se descartó.
 
-**Límite real de la cuenta gratis de Resend, encontrado al verificar
-en vivo**: sin un dominio propio verificado, Resend en modo sandbox
-solo deja mandar a la dirección exacta de quien creó la cuenta — ni
-siquiera acepta un alias `+` de esa misma bandeja (`nombre+cualquier
-cosa@gmail.com` rebota con «You can only send testing emails to your
-own email address»). El error llegó limpio hasta el banner de
-`/auth/error` gracias al manejo de errores ya armado — confirma que
-el problema es la cuenta de Resend, no el código. Verificado que el
-envío en sí funciona probando directo contra la dirección real del
-usuario (llegó un correo de prueba real). **Para que cualquier
-persona pueda registrarse o ser invitada** (no solo el dueño de la
-cuenta de Resend), hace falta verificar un dominio propio en
-resend.com/domains y cambiar el remitente en `lib/email/resend.ts` —
-pendiente, documentado acá para no perderlo de vista.
+**Fix real y gratis del link de confirmación**: se confirmó contra la
+[documentación oficial de Supabase](https://supabase.com/docs/guides/auth/auth-email-templates)
+que la plantilla DEFAULT (sin personalizar, sin plan Pro) sí funciona
+— pero no como asumía el código viejo. Cita textual: *"the default
+email link will redirect the user after verification to the redirect
+URL with the session in the query fragments"*. Es decir: Supabase
+valida el token en su propio servidor y recién ahí redirige a nuestro
+`redirectTo`/`emailRedirectTo` con la sesión ya armada en el
+**fragmento** de la URL (`#access_token=...&refresh_token=...&type=...`),
+no en query params — el fragmento nunca se manda al servidor, por eso
+`app/auth/confirm/route.ts` (ruta de servidor, buscaba `token_hash`/
+`type` en query params) nunca lo iba a poder leer, sin importar qué
+parámetro buscara.
+
+Reemplazado por `app/auth/confirm/page.tsx` (**página cliente**, no
+ruta de servidor): lee `window.location.hash` con `URLSearchParams`,
+llama `supabase.auth.setSession({ access_token, refresh_token })`, y
+si `type === "invite"` redirige a `app/auth/set-password/page.tsx`
+(pantalla nueva — gap real detectado en el camino: `inviteUserByEmail()`
+crea la cuenta sin contraseña por diseño, y no existía ninguna
+pantalla para que la persona invitada eligiera la suya; sin esto
+quedaba con una sesión de una sola vez, sin forma de volver a entrar).
+`inviteUser` (`app/admin/users/actions.ts`) y `signup`
+(`app/auth/signup/actions.ts`) volvieron a llamar directo a
+`inviteUserByEmail()`/`signUp()` — sin Resend, sin `generateLink()`,
+sin límite de destinatarios. `lib/email/resend.ts` se borró y se
+desinstaló el paquete `resend`.
+
+**Segundo bug real encontrado al armar esto**: `signUp()` con el
+cliente normal de `@supabase/ssr` arma un link de confirmación
+distinto — `?code=` en vez de fragmento, porque `@supabase/ssr` usa
+PKCE por default. `exchangeCodeForSession()` tiraba "PKCE code
+verifier not found in storage" **pese a que la cookie del verifier sí
+estaba presente** (confirmado con `document.cookie` en vivo) — una
+incompatibilidad real entre cómo `@supabase/auth-js` 2.112 nombra esas
+cookies (con un id de "flow" concurrente) y cómo `@supabase/ssr`
+0.12.4 (la versión estable más nueva disponible, no desactualizada)
+las busca. Se evita del todo forzando `flowType: "implicit"` en
+`lib/supabase/server.ts` y `lib/supabase/client.ts` — ningún flujo de
+esta app usa `signInWithOAuth` (Google se conecta aparte, ver
+`app/api/auth/google/callback`), así que no hay downside real: el
+link de confirmación de alta pública vuelve a mandar la sesión en el
+fragmento, igual que ya funciona para las invitaciones.
+
+**Verificado en vivo, de punta a punta**: invitación real a una
+cuenta de prueba (no la del dueño de la plataforma — ahí es donde
+Resend fallaba) → llegó el email nativo de Supabase → clic en el link
+→ `/auth/confirm` → `/auth/set-password` → entró al dashboard
+autenticado, `auth.users.confirmed_at` seteado. Alta pública: usuario
+creado sin confirmar con password ya seteado, igual que antes;
+confirmación por email bloqueada en esta pasada por el límite de
+envíos del mailer gratis de Supabase (tantas pruebas seguidas gastaron
+la cuota) — mismo mecanismo de `/auth/confirm` ya probado end-to-end
+por el lado de invitación, pendiente una verificación real más en
+producción cuando el límite resetee.
 
 ## Patrón de tablas de negocio
 

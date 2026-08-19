@@ -6,19 +6,19 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 // normal de lib/supabase/server.ts); Control maestro Parte B lo suma
 // también para las acciones de gestión de usuarios en
 // app/admin/users/actions.ts (supabase.auth.admin.* — invitar/dar de
-// baja cuentas — exige service role, no hay otra forma). Un tercer
-// uso: app/auth/signup/actions.ts — generateLink() para armar el
-// email de confirmación por Resend en vez del mailer de Supabase
-// (ver README, plantillas de email requieren plan Pro).
+// baja cuentas — exige service role, no hay otra forma).
 //
-// En los dos primeros casos la identidad/autorización real se valida
-// con el cliente normal (RLS) ANTES de crear este — el webhook busca
-// el `wa_id` en `whatsapp_connections` primero, y las acciones de
+// En ambos casos la identidad/autorización real se valida con el
+// cliente normal (RLS) ANTES de crear este — el webhook busca el
+// `wa_id` en `whatsapp_connections` primero, y las acciones de
 // app/admin/users/ llaman requirePlatformAdmin() primero. Nunca se
-// crea este cliente como atajo para saltarse esa validación. El alta
-// pública es la única excepción real: no hay nada que autorizar
-// antes, cualquiera puede registrarse — es el mismo alcance que ya
-// tenía el signUp() público que reemplaza.
+// crea este cliente como atajo para saltarse esa validación.
+//
+// (app/auth/signup/actions.ts probó usarlo también, vía generateLink()
+// + Resend, para evitar el mailer nativo de Supabase — se volvió a
+// signUp() plano con el cliente normal, sin service role, al
+// descartarse Resend por su límite de sandbox. Ver ese archivo y
+// app/admin/users/actions.ts para el detalle del fix real.)
 //
 // NUNCA importar esto desde código que corre en el navegador ni desde
 // nada que reciba organization_id/user_id directo del cliente sin
