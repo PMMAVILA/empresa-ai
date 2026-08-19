@@ -97,7 +97,36 @@ function sanitizeForConfirmation(value: unknown): unknown {
 }
 
 export type TableData = { columns: string[]; rows: Record<string, unknown>[] };
-export type ChatResult = { reply: string; table?: TableData | null };
+export type Adjunto = { kind: "photo"; path: string; description?: string | null };
+/** Qué respalda la respuesta: herramienta ejecutada y cuántas filas dio. */
+export type Fuente = { tool: string; label: string; count?: number };
+export type ChatResult = {
+  reply: string;
+  table?: TableData | null;
+  adjuntos?: Adjunto[];
+  fuentes?: Fuente[];
+};
+
+/** Acumulador que atraviesa el turno. Existe para no tener que tocar
+ *  los trece puntos de retorno del orquestador: se llena a medida que
+ *  se ejecutan herramientas y se vuelca una sola vez, en handleChat. */
+type Recolector = { adjuntos: Adjunto[]; fuentes: Fuente[] };
+
+/** Nombre legible de cada herramienta para mostrar como fuente. */
+const ETIQUETA_FUENTE: Record<string, string> = {
+  find_transactions: "movimientos",
+  find_customers: "clientes",
+  find_suppliers: "proveedores",
+  find_products: "productos",
+  find_tasks: "tareas",
+  find_documents: "documentos",
+  find_photos: "fotos",
+  find_locations: "sedes",
+  find_community_posts: "publicaciones de la comunidad",
+  get_inventory_status: "inventario",
+  check_alerts: "alertas",
+  create_report: "reporte generado",
+};
 
 // El chat solo podía mostrar texto plano — cuando el usuario pedía
 // "dame el detalle en un cuadro" no había forma real de hacerlo, y el
@@ -219,6 +248,27 @@ export async function handleChat(
   cleanHistory: ChatMessage[],
   orgName: string,
   preferencesNote: string
+): Promise<ChatResult> {
+  const recolector: Recolector = { adjuntos: [], fuentes: [] };
+  const resultado = await ejecutarTurno(
+    supabase, orgId, userId, message, cleanHistory, orgName, preferencesNote, recolector
+  );
+  return {
+    ...resultado,
+    ...(recolector.adjuntos.length ? { adjuntos: recolector.adjuntos } : {}),
+    ...(recolector.fuentes.length ? { fuentes: recolector.fuentes } : {}),
+  };
+}
+
+async function ejecutarTurno(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  message: string,
+  cleanHistory: ChatMessage[],
+  orgName: string,
+  preferencesNote: string,
+  recolector: Recolector
 ): Promise<ChatResult> {
   const messages: ChatMessage[] = [...cleanHistory, { role: "user", content: message }];
 
@@ -391,6 +441,33 @@ export async function handleChat(
         organizationId: orgId,
         userId,
       });
+
+      if (result.success) {
+        // Fuentes: qué se consultó para poder responder. Sólo las que
+        // aportan datos — crear o corregir algo no es "una fuente".
+        const etiqueta = ETIQUETA_FUENTE[call.function.name];
+        if (etiqueta) {
+          recolector.fuentes.push({
+            tool: call.function.name,
+            label: etiqueta,
+            count: Array.isArray(result.data) ? result.data.length : undefined,
+          });
+        }
+
+        // Imágenes: se guarda la RUTA, nunca una URL firmada (expiran
+        // a los 300s y el historial quedaría con imágenes rotas).
+        if (call.function.name === "find_photos" && Array.isArray(result.data)) {
+          for (const foto of result.data as { file_path?: string; description?: string }[]) {
+            if (foto.file_path) {
+              recolector.adjuntos.push({
+                kind: "photo",
+                path: foto.file_path,
+                description: foto.description ?? null,
+              });
+            }
+          }
+        }
+      }
 
       if (
         result.success &&
@@ -631,6 +708,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         role: "assistant",
         content: result.reply,
         table_data: result.table ?? null,
+        attachments: result.adjuntos ?? null,
+        sources: result.fuentes ?? null,
       },
     ]);
   } catch (err) {

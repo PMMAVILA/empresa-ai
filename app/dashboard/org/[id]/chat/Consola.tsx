@@ -10,6 +10,7 @@ import Reactor, {
 } from "@/components/Reactor";
 import { Icon } from "@/components/Icon";
 import RichText from "@/components/RichText";
+import Adjuntos, { type Adjunto } from "./Adjuntos";
 import { subirYLeerAdjunto } from "./actions";
 
 type TableData = { columns: string[]; rows: Record<string, unknown>[] };
@@ -21,6 +22,8 @@ type Message = {
    *  guarda la modalidad, y marcarlos como "texto" sería inventarlo. */
   via?: Via;
   table?: TableData | null;
+  adjuntos?: Adjunto[] | null;
+  fuentes?: { tool: string; label: string; count?: number }[] | null;
 };
 
 const VU_BARS = 27;
@@ -71,7 +74,7 @@ export default function Consola({ orgId }: { orgId: string }) {
       const supabase = createClient();
       const { data } = await supabase
         .from("chat_messages")
-        .select("role, content, table_data")
+        .select("role, content, table_data, attachments, sources")
         .eq("organization_id", orgId)
         .order("created_at", { ascending: true })
         .limit(50);
@@ -81,6 +84,8 @@ export default function Consola({ orgId }: { orgId: string }) {
             role: m.role as Message["role"],
             content: m.content,
             table: (m.table_data as Message["table"]) ?? null,
+            adjuntos: (m.attachments as Adjunto[] | null) ?? null,
+            fuentes: (m.sources as Message["fuentes"]) ?? null,
           }))
         );
       }
@@ -166,7 +171,14 @@ export default function Consola({ orgId }: { orgId: string }) {
         const reply = data.reply ?? data.error ?? "";
         setHistory((h) => [
           ...h,
-          { role: "assistant", content: reply, via, table: data.table ?? null },
+          {
+            role: "assistant",
+            content: reply,
+            via,
+            table: data.table ?? null,
+            adjuntos: data.adjuntos ?? null,
+            fuentes: data.fuentes ?? null,
+          },
         ]);
         if (reply) speak(reply);
       } catch {
@@ -286,6 +298,22 @@ export default function Consola({ orgId }: { orgId: string }) {
                   <RichText>{m.content}</RichText>
                 </div>
                 {m.table && <MessageTable table={m.table} />}
+                {m.adjuntos && m.adjuntos.length > 0 && (
+                  <Adjuntos adjuntos={m.adjuntos} />
+                )}
+                {m.fuentes && m.fuentes.length > 0 && (
+                  // De dónde salió el número. En contabilidad, poder
+                  // auditar la respuesta es lo que separa "me sirve"
+                  // de "no me la creo".
+                  <p className="fuentes">
+                    Salió de{" "}
+                    {m.fuentes
+                      .map((f) =>
+                        f.count !== undefined ? `${f.count} ${f.label}` : f.label
+                      )
+                      .join(" · ")}
+                  </p>
+                )}
                 {m.via && (
                   <div className="via">
                     <Icon name={m.via === "voz" ? "mic" : "keyboard"} size={11} />

@@ -1378,6 +1378,52 @@ body {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .adjuntos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .adjunto {
+    margin: 0;
+    border-radius: var(--r-md);
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: rgba(255, 246, 224, 0.04);
+  }
+  .adjunto img {
+    display: block;
+    width: 100%;
+    height: 118px;
+    object-fit: cover;
+  }
+  /* Hueco del mismo alto que la imagen: sin esto el hilo saltaba al
+     llegar cada URL firmada. */
+  .adjunto-cargando {
+    height: 118px;
+    background: linear-gradient(
+      100deg,
+      rgba(255, 246, 224, 0.03),
+      rgba(255, 246, 224, 0.08),
+      rgba(255, 246, 224, 0.03)
+    );
+  }
+  .adjunto figcaption {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1.4;
+    color: var(--ink-3);
+    padding: 6px 8px;
+  }
+
+  .fuentes {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    color: var(--ink-3);
+    margin-top: 6px;
+  }
+
   .say strong {
     font-weight: 700;
     color: var(--nucleus);
