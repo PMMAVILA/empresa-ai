@@ -797,18 +797,26 @@ Completado:
       `tableToText` se movió a `lib/chat-format.ts` (genérico, no
       específico de ningún canal).
 
-      **Verificado en vivo de punta a punta, sin necesitar un bot real
-      todavía**: se simuló el payload exacto que manda Telegram contra
-      el webhook corriendo en local (`curl` con un `/start <code>`
-      real generado en la base) — confirmado que crea la conexión y
-      consume el código; un segundo mensaje simulado confirmó que
-      encuentra la conexión, pasa el chequeo de Freemium, llama a
-      `handleChat` (se guardó la ida y vuelta real en `chat_messages`),
-      y llega hasta `sendTelegramMessage` (falla ahí con "TOKEN no
-      configurado", esperado — no hay bot real todavía). Falta:
-      crear el bot con @BotFather, cargar `TELEGRAM_BOT_TOKEN`/
-      `TELEGRAM_BOT_USERNAME`, y registrar el webhook con `setWebhook`
-      (ver `.env.local.example`).
+      **Verificado en dos pasadas.** Primero, sin bot real todavía: se
+      simuló el payload exacto que manda Telegram contra el webhook
+      corriendo en local (`curl` con un `/start <code>` real generado
+      en la base) — confirmado que crea la conexión y consume el
+      código; un segundo mensaje simulado confirmó que encuentra la
+      conexión, pasa el chequeo de Freemium, llama a `handleChat` (se
+      guardó la ida y vuelta real en `chat_messages`), y llega hasta
+      `sendTelegramMessage` (falla ahí con "TOKEN no configurado",
+      esperado en ese momento). Después: bot real creado con
+      @BotFather (`@EmpresaAI_BOT`), `TELEGRAM_BOT_TOKEN`/
+      `TELEGRAM_BOT_USERNAME` cargadas en Vercel, webhook registrado
+      con `setWebhook` contra la URL de producción, y el mismo `/start
+      <code>` simulado repetido directo contra
+      `https://empresa-ai-app.vercel.app/api/telegram/webhook` —
+      confirmó la conexión real en producción. Bug de despliegue en el
+      camino: el primer link generado en `/dashboard/integrations`
+      salió con `https://t.me/undefined?start=...` — `TELEGRAM_BOT_USERNAME`
+      no estaba tomando en el deploy (error del propio deploy en
+      Vercel, no del código); corregido por el usuario y confirmado
+      **funcionando de punta a punta con una cuenta de Telegram real**.
 
       **Bug real encontrado en el camino, fuera de esta pasada**: al
       simular el mensaje, Groq devolvió 404 para el modelo
@@ -817,6 +825,27 @@ Completado:
       respuesta final vía Groq no, y cayó al mensaje genérico de
       error. Afecta también al chat web, no es específico de Telegram.
       Falta actualizar `GROQ_MODEL` a un modelo vigente.
+
+      **Arreglado**: confirmado contra
+      [console.groq.com/docs/deprecations](https://console.groq.com/docs/deprecations)
+      que `llama-3.3-70b-versatile` fue efectivamente dado de baja el
+      16/08/2026 (cayó justo antes de esta pasada, 19/08/2026) — el
+      404 en vivo coincide exactamente con esa fecha. Reemplazo
+      recomendado por la propia tabla de deprecaciones de Groq:
+      `openai/gpt-oss-120b`. `GROQ_MODEL` actualizado en `.env.local`,
+      `.env.local.example` y el fallback hardcodeado en
+      `lib/ai/providers.ts`/`scripts/diagnostico-ia.mjs` (por si la
+      variable de entorno faltara, que no apunten a un modelo ya
+      caído). Pendiente replicar en Vercel (producción) — no se pudo
+      hacer desde acá: la CLI de Vercel no tenía sesión iniciada en
+      esta máquina y loguearse requiere confirmación del usuario.
+
+      **Verificado en vivo, dos formas**: `npm run diagnostico` pasó
+      de `✗ Groq MODELO INEXISTENTE` a `✓ Groq FUNCIONA — openai/gpt-oss-120b`;
+      y una llamada real al mismo camino que usa `handleChat`
+      (`callOrchestrator` → elige `route_to_model` → `callGroq`, con
+      el mensaje "Hola, ¿cómo estás?") devolvió una respuesta real de
+      Groq en vez de 404 y del mensaje genérico de fallback.
 
 - [x] Migración a Next.js 16 + React 19 (seguridad): resuelve ~20
       vulnerabilidades de severidad alta que reportaba `npm audit`
@@ -1131,7 +1160,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 22 | Memoria | 🟡 Parcial (`Paso 22`: empresarial ya existía, preferencias + conversacional nuevas y en uso real; habilidades pendiente) |
 | 23 | Freemium | 🟡 Parcial (`Paso 23`: plan/uso medidos y bloqueados con límites provisionales en los 3 puntos reales de consumo IA/OCR/storage + cupo de miembros; toggle manual de plan sin pasarela de pago; falta probar el flujo completo logueado en el navegador) |
 | 24 | Comunidad | 🟡 Parcial (`Paso 24`: preguntas/recomendaciones/experiencias por categoría, separación total de datos privados por construcción, motor de conocimiento en el chat; faltan comunidades con membresía propia, búsqueda semántica y búsqueda externa real) |
-| 25 | Canal de mensajería | 🟡 Parcial (`Paso 25`: reemplazado WhatsApp por Telegram tras el bloqueo de Meta — Bot API oficial y gratis; webhook + tablas de conexión + reuso del agente construidos y verificados en vivo simulando el payload real de Telegram; falta crear el bot real con @BotFather y probar con un chat de verdad) |
+| 25 | Canal de mensajería | ✅ Avanzado (`Paso 25`: reemplazado WhatsApp por Telegram tras el bloqueo de Meta — Bot API oficial y gratis; webhook + tablas de conexión + reuso del agente, verificado de punta a punta con una cuenta real de Telegram en producción) |
 | 26 | Pruebas automatizadas | 🟡 Parcial (`Paso 26`: Vitest, Tier A — 6 tests deterministas contra Supabase real, todos pasan — y Tier B — evaluación del agente con LLM real, 3/6, línea de base honesta sin inflar; faltan búsqueda semántica, anomalías e interpretar factura, sin tool 1:1 hoy) |
 | 27 | Prueba piloto con negocios reales | 🟡 Parcial (`Paso 27`: Amaranta Perfumería, organización real + 2 sedes con stock separado — necesidad real que llevó a construir sedes/sucursales desde cero; falta que las 6 personas restantes del equipo se sumen) |
 | 28 | Medir uso, costos, errores y retención | ⬜ Pendiente |
@@ -1155,8 +1184,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 
 ### Conteo total (40 puntos)
 
-- **Avanzados: 28** (Pasos 1–17 y 19 de la spec + las 10 Sub-pasadas)
-- **Parcial: 9** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 25 canal de mensajería, Paso 26 pruebas, Paso 27 piloto — cada uno con su porción hecha, ver detalle en la tabla)
+- **Avanzados: 29** (Pasos 1–17, 19 y 25 de la spec + las 10 Sub-pasadas)
+- **Parcial: 8** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 26 pruebas, Paso 27 piloto — cada uno con su porción hecha, ver detalle en la tabla)
 - **Pendientes: 3** (Pasos 28–30 de la spec)
 
 ## Instalar y correr
