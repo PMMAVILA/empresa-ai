@@ -7,6 +7,16 @@ const itemSchema = z.object({
   description: z.string().optional(),
   quantity: z.number(),
   unit_price: z.number(),
+  discount_amount: z
+    .number()
+    .optional()
+    .describe("Rebaja sobre esta línea, en dinero. Sólo si mencionan un descuento."),
+  tax_rate: z
+    .number()
+    .optional()
+    .describe(
+      "Tasa de impuesto como fracción: 0.18 para IGV. Omitila si el negocio no factura con impuesto (nota de venta)."
+    ),
 });
 
 const createTransactionSchema = z.object({
@@ -24,15 +34,31 @@ const createTransactionSchema = z.object({
   // solo tiene sentido en organizaciones con sedes. No dispara ningún
   // descuento de stock (ventas e inventario siguen desacoplados).
   location_id: z.string().uuid().optional(),
+  // Bloque A: lo que hace que una venta sea una venta.
+  is_tax_inclusive: z
+    .boolean()
+    .optional()
+    .describe(
+      "true (por defecto) = el precio dictado ya trae el IGV adentro, como se canta en el mostrador. false = se le suma."
+    ),
+  payment_method: z
+    .string()
+    .optional()
+    .describe("Cómo pagaron, si lo dicen: efectivo, transferencia, yape, plin, tarjeta."),
+  document_type: z
+    .enum(["boleta", "factura", "nota_venta", "ticket"])
+    .optional()
+    .describe("Sólo si mencionan qué comprobante emitieron."),
 });
 
-// Reutiliza el RPC create_transaction (Paso 7b) — cubre create_expense
-// y create_sale de la sección 13, según "type". No duplica la lógica
-// de cálculo del total, que ya vive en el RPC.
+// Reutiliza el RPC create_transaction, que desde la migración 0044b
+// calcula descuento e impuesto además del total. La aritmética vive
+// sólo en SQL a propósito: tenerla también acá sería dos versiones de
+// lo mismo, y la de la base es la que manda.
 export const createTransaction: AgentTool<z.infer<typeof createTransactionSchema>> = {
   name: "create_transaction",
   description:
-    "Registra una venta (income) o un gasto (expense) con su detalle de líneas; el total se calcula solo sumando cantidad × precio. Usalo cuando cuenten algo que pasó — «vendí dos frascos a 90», «pagué 340 de luz». Si mencionan un cliente o proveedor que todavía no existe, creálo primero y pasá su id.",
+    "Registra una venta (income) o un gasto (expense) con su detalle de líneas; el total se calcula solo, descontando primero y aplicando el impuesto sobre lo que queda. Usalo cuando cuenten algo que pasó — «vendí dos frascos a 90», «pagué 340 de luz». Si mencionan un cliente o proveedor que todavía no existe, creálo primero y pasá su id.",
   inputSchema: createTransactionSchema,
   requiredRoles: WRITE_ROLES,
   async execute(input, context) {
@@ -48,6 +74,9 @@ export const createTransaction: AgentTool<z.infer<typeof createTransactionSchema
       p_description: parsed.description ?? null,
       p_items: parsed.items,
       p_location_id: parsed.location_id ?? null,
+      p_is_tax_inclusive: parsed.is_tax_inclusive ?? true,
+      p_payment_method: parsed.payment_method ?? null,
+      p_document_type: parsed.document_type ?? null,
     });
 
     if (error) return { success: false, error: error.message };

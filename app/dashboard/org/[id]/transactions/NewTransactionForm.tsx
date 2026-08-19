@@ -93,6 +93,36 @@ export default function NewTransactionForm({
         className="border rounded px-3 py-2 text-sm"
       />
 
+      {/* Bloque A: lo que convierte un apunte en una venta. Sólo tiene
+          sentido para ingresos — a un gasto propio no se le emite
+          comprobante ni se le elige forma de cobro. */}
+      {type === "income" && (
+        <div className="flex flex-col gap-2 rounded border p-2">
+          <p className="text-xs text-gray-500">Venta</p>
+          <div className="grid grid-cols-2 gap-2">
+            <select name="payment_method" className="border rounded px-2 py-1 text-sm" defaultValue="">
+              <option value="">Forma de pago</option>
+              <option value="efectivo">Efectivo</option>
+              <option value="yape">Yape</option>
+              <option value="plin">Plin</option>
+              <option value="transferencia">Transferencia</option>
+              <option value="tarjeta">Tarjeta</option>
+            </select>
+            <select name="document_type" className="border rounded px-2 py-1 text-sm" defaultValue="">
+              <option value="">Sin comprobante</option>
+              <option value="boleta">Boleta</option>
+              <option value="factura">Factura</option>
+              <option value="nota_venta">Nota de venta</option>
+              <option value="ticket">Ticket</option>
+            </select>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-gray-500">
+            <input type="checkbox" name="con_igv" value="1" defaultChecked />
+            Los precios ya incluyen IGV (18%)
+          </label>
+        </div>
+      )}
+
       <div className="flex flex-col gap-2">
         <p className="text-xs text-gray-500">Líneas</p>
         {rows.map((rowId) => (

@@ -5,6 +5,10 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyDeleteError } from "@/lib/supabase/errors";
 
+/** IGV general del Perú. Un solo lugar para cuando cambie o cuando
+ *  haya que hacerlo configurable por organización. */
+const IGV = 0.18;
+
 export async function createTransaction(orgId: string, formData: FormData) {
   const supabase = await createClient();
 
@@ -13,11 +17,18 @@ export async function createTransaction(orgId: string, formData: FormData) {
   const quantities = formData.getAll("quantity") as string[];
   const unitPrices = formData.getAll("unit_price") as string[];
 
+  const esVenta = formData.get("type") === "income";
+  // Los campos de venta sólo se muestran para ingresos (ver
+  // NewTransactionForm), así que para un gasto llegan vacíos.
+  const conIgv = formData.get("con_igv") === "1";
+  const tasa = esVenta && conIgv ? IGV : 0;
+
   const items = productIds.map((productId, i) => ({
     product_id: productId || null,
     description: itemDescriptions[i] || null,
     quantity: Number(quantities[i] || 0),
     unit_price: Number(unitPrices[i] || 0),
+    tax_rate: tasa,
   }));
 
   const { error } = await supabase.rpc("create_transaction", {
@@ -30,6 +41,11 @@ export async function createTransaction(orgId: string, formData: FormData) {
     p_items: items,
     // Paso 27: solo llega si la organización tiene sedes cargadas.
     p_location_id: (formData.get("location_id") as string) || null,
+    // El precio del mostrador ya trae el IGV adentro; el RPC lo
+    // desarma hacia atrás para desglosarlo (migración 0044b).
+    p_is_tax_inclusive: true,
+    p_payment_method: (formData.get("payment_method") as string) || null,
+    p_document_type: (formData.get("document_type") as string) || null,
   });
 
   if (error) {
