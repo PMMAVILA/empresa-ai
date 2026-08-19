@@ -118,9 +118,10 @@ export default async function NucleoPage(
     }
   }
 
-  // Inventario: unidades y valor a costo. Sin umbral de "stock bajo":
-  // no existe ese campo en `products` todavía (no hay que inventar un
-  // número arbitrario para eso).
+  // Inventario: unidades y valor a costo. Lo que está por debajo del
+  // mínimo ya no se calcula acá — desde la migración 0041 existe
+  // products.min_stock y eso genera una alerta, que aparece en el
+  // widget de arriba.
   const stock = (inventoryRows ?? []) as any[];
   let unidades = 0;
   let valorInventario = 0;
@@ -344,7 +345,10 @@ export default async function NucleoPage(
 
   return (
     <OrgShell orgId={params.id} orgName={org.name} section="nucleo" email={user.email} deniedViews={deniedViews}>
-      <PageHead title="NÚCLEO" description="Todo tu negocio, en un solo pulso." />
+      {/* Núcleo y Consola muestran los mismos hechos con distinto grano:
+          acá el cuánto, allá el quién y qué hacer. La regla ya estaba en
+          el diseño; sin enunciarla, las dos pantallas parecían repetidas. */}
+      <PageHead title="NÚCLEO" description="Cómo viene tu negocio, en números." />
       <ErrorBanner message={searchParams.error} />
       <Board items={widgets} storageKey={`nucleo.board.${params.id}`} />
     </OrgShell>

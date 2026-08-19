@@ -1,8 +1,8 @@
 import type { AgentTool } from "./types";
 import { createCustomer, findCustomers } from "./customers";
 import { createSupplier, findSuppliers } from "./suppliers";
-import { createProduct, findProducts } from "./products";
-import { createTransaction, findTransactions } from "./transactions";
+import { createProduct, findProducts, updateProduct } from "./products";
+import { createTransaction, findTransactions, updateTransaction } from "./transactions";
 import { recordInventoryMovement, getInventoryStatus } from "./inventory";
 import { sendEmail, previewEmail, listRecentEmails } from "./email";
 import { createCalendarEvent } from "./calendar";
@@ -25,8 +25,10 @@ export const tools: AgentTool[] = [
   findSuppliers,
   createProduct,
   findProducts,
+  updateProduct,
   createTransaction,
   findTransactions,
+  updateTransaction,
   recordInventoryMovement,
   getInventoryStatus,
   sendEmail,

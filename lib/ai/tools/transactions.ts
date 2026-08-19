@@ -13,9 +13,13 @@ const createTransactionSchema = z.object({
   type: z.enum(["income", "expense"]),
   customer_id: z.string().uuid().optional(),
   supplier_id: z.string().uuid().optional(),
-  transaction_date: z.string(),
+  transaction_date: z
+    .string()
+    .describe(
+      "Fecha del movimiento en formato YYYY-MM-DD. Resolvé vos las expresiones relativas ('hoy', 'ayer', 'el martes') contra la fecha actual: la base rechaza cualquier otro formato."
+    ),
   description: z.string().optional(),
-  items: z.array(itemSchema).min(1),
+  items: z.array(itemSchema).min(1).describe("Una línea por producto o concepto."),
   // Paso 27: opcional — dimensión de reporte ("qué sede vendió esto"),
   // solo tiene sentido en organizaciones con sedes. No dispara ningún
   // descuento de stock (ventas e inventario siguen desacoplados).
@@ -28,7 +32,7 @@ const createTransactionSchema = z.object({
 export const createTransaction: AgentTool<z.infer<typeof createTransactionSchema>> = {
   name: "create_transaction",
   description:
-    "Crea un ingreso o egreso con sus líneas de detalle (equivalente a create_sale/create_expense).",
+    "Registra una venta (income) o un gasto (expense) con su detalle de líneas; el total se calcula solo sumando cantidad × precio. Usalo cuando cuenten algo que pasó — «vendí dos frascos a 90», «pagué 340 de luz». Si mencionan un cliente o proveedor que todavía no existe, creálo primero y pasá su id.",
   inputSchema: createTransactionSchema,
   requiredRoles: WRITE_ROLES,
   async execute(input, context) {
@@ -116,5 +120,54 @@ export const findTransactions: AgentTool<z.infer<typeof findTransactionsSchema>>
       success: true,
       data: parsed.solo_pendientes ? conSaldo.filter((t) => t.saldo > 0.01) : conSaldo,
     };
+  },
+};
+
+// El catálogo no tenía ninguna herramienta de modificación: un error
+// dictado era permanente por voz. Se apoya en el RPC update_transaction
+// (migración 0042), que recalcula el total con la misma aritmética que
+// create_transaction y se niega a dejarlo por debajo de lo ya cobrado.
+const updateTransactionSchema = z.object({
+  transaction_id: z
+    .string()
+    .uuid()
+    .describe("Id del movimiento a corregir. Buscalo con find_transactions si no lo tenés."),
+  transaction_date: z
+    .string()
+    .optional()
+    .describe("Fecha corregida en formato YYYY-MM-DD. Omitila si no cambia."),
+  description: z.string().optional(),
+  customer_id: z.string().uuid().optional(),
+  supplier_id: z.string().uuid().optional(),
+  items: z
+    .array(itemSchema)
+    .optional()
+    .describe(
+      "El detalle COMPLETO corregido, no sólo la línea que cambia: reemplaza todas las líneas y recalcula el total. Omitilo si sólo cambian fecha, descripción o a quién se le vendió."
+    ),
+});
+
+export const updateTransaction: AgentTool<z.infer<typeof updateTransactionSchema>> = {
+  name: "update_transaction",
+  description:
+    "Corrige un movimiento ya registrado: la fecha, la descripción, a quién se le vendió o compró, o el detalle completo. Usalo cuando se corrijan sobre algo que ya cargaron — «eran tres y no dos», «fue el martes», «era para otro cliente». Para cambiar cantidades o precios mandá el detalle entero corregido.",
+  inputSchema: updateTransactionSchema,
+  requiredRoles: WRITE_ROLES,
+  async execute(input, context) {
+    const parsed = updateTransactionSchema.parse(input);
+    await assertRole(context, this.requiredRoles);
+
+    const { data, error } = await context.supabase.rpc("update_transaction", {
+      org_id: context.organizationId,
+      p_transaction_id: parsed.transaction_id,
+      p_transaction_date: parsed.transaction_date ?? null,
+      p_description: parsed.description ?? null,
+      p_customer_id: parsed.customer_id ?? null,
+      p_supplier_id: parsed.supplier_id ?? null,
+      p_items: parsed.items ?? null,
+    });
+
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: { id: parsed.transaction_id, total: data } };
   },
 };

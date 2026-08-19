@@ -252,7 +252,7 @@ export default async function ChatPage(props: { params: Promise<{ id: string }> 
       <div className="mb-5">
         <h1 className="stage-title">CONSOLA</h1>
         <p className="mt-1.5 text-sm" style={{ color: "var(--ink-2)" }}>
-          Hablale o escribile. Ve las mismas tablas que vos.
+          Hablale o escribile. Acá está lo que pide acción hoy, y con quién.
         </p>
       </div>
 
