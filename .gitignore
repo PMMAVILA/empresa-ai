@@ -3,3 +3,9 @@ node_modules
 .env.local
 .DS_Store
 *.tsbuildinfo
+
+# Next 16 los regenera en cada `npm run dev` (se apagan con
+# `agentRules: false` en next.config.js, si algún día molestan menos
+# ignorados que generados).
+AGENTS.md
+CLAUDE.md

@@ -1278,6 +1278,11 @@ body {
     border-radius: 15px;
     font-size: 14.5px;
     line-height: 1.55;
+    /* El agente ya responde con estructura (listas, párrafos) y sin
+       esto el navegador colapsaba cada salto de línea: toda respuesta
+       de más de una idea llegaba como un bloque corrido. */
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .say-ai {
     background: rgba(255, 246, 224, 0.055);

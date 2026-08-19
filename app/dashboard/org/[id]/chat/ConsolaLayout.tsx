@@ -28,7 +28,29 @@ export default function ConsolaLayout({
     return () => document.body.classList.remove("arranging");
   }, [arranging]);
 
-  const hayLaterales = pendientes.length > 0 || analisis.length > 0;
+  const hayPendientes = pendientes.length > 0;
+  const hayAnalisis = analisis.length > 0;
+  const hayLaterales = hayPendientes || hayAnalisis;
+
+  // Bug real: acá había una sola plantilla de tres columnas fija
+  // (290px · 1fr · 290px) mientras los dos costados son condicionales.
+  // Sin el aside izquierdo, el chat caía por colocación automática en
+  // la PRIMERA columna — la de 290px. Medido en Chromium a 1440px: en
+  // dos de los cuatro escenarios el chat quedaba en 290px en vez de
+  // ~1150. El peor caso es el de una organización sin datos, que es
+  // justo donde aterriza quien recién termina el onboarding.
+  //
+  // Las cuatro variantes se escriben completas y literales porque
+  // Tailwind escanea el código fuente: una clase armada por
+  // concatenación no llega a generarse.
+  const columnas =
+    hayPendientes && hayAnalisis
+      ? "xl:grid-cols-[minmax(0,290px)_minmax(0,1fr)_minmax(0,290px)]"
+      : hayPendientes
+        ? "xl:grid-cols-[minmax(0,290px)_minmax(0,1fr)]"
+        : hayAnalisis
+          ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,290px)]"
+          : "";
 
   return (
     <>
@@ -51,8 +73,8 @@ export default function ConsolaLayout({
         </div>
       )}
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,290px)_minmax(0,1fr)_minmax(0,290px)]">
-        {pendientes.length > 0 && (
+      <div className={`grid items-start gap-4 ${columnas}`}>
+        {hayPendientes && (
           <aside className="order-2 flex flex-col gap-3 xl:order-none xl:sticky xl:top-24">
             <p className="label px-1">Pendientes</p>
             <Board
@@ -64,11 +86,18 @@ export default function ConsolaLayout({
           </aside>
         )}
 
-        <div className="order-1 min-w-0 xl:order-none">
+        {/* Sin tarjetas al costado el chat ocuparía todo el ancho de la
+            pantalla, que para leer una conversación es peor que quedar
+            corto: se centra con un ancho máximo cómodo. */}
+        <div
+          className={`order-1 min-w-0 xl:order-none ${
+            hayLaterales ? "" : "mx-auto w-full max-w-3xl"
+          }`}
+        >
           <Consola orgId={orgId} />
         </div>
 
-        {analisis.length > 0 && (
+        {hayAnalisis && (
           <aside className="order-3 flex flex-col gap-3 xl:order-none xl:sticky xl:top-24">
             <p className="label px-1">Análisis</p>
             <Board
