@@ -1,5 +1,6 @@
 import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
+import SettingsTabs from "@/components/SettingsTabs";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import { DeleteButton } from "@/components/DeleteButton";
@@ -27,6 +28,7 @@ export default async function LocationsPage(
         title="SEDES"
         description="Locales físicos de la organización — el inventario y las ventas pueden separarse por sede."
       />
+      <SettingsTabs orgId={params.id} active="locations" deniedViews={deniedViews} />
       <ErrorBanner message={searchParams.error} />
 
       <div className="grid items-start gap-4 lg:grid-cols-2">

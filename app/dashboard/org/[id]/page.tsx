@@ -2,13 +2,9 @@ import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Board, { type BoardItem } from "@/components/Board";
 import { TrendChart } from "@/components/TrendChart";
-import { Icon } from "@/components/Icon";
 import { PageHead, ErrorBanner } from "@/components/Page";
-import { DeleteButton } from "@/components/DeleteButton";
 import { money, monedaComun } from "@/lib/money";
-import { addMember, removeMember, leaveAsAdmin } from "./actions";
 
-const ROLES = ["admin", "manager", "accountant", "employee", "viewer"];
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
 export default async function NucleoPage(
@@ -29,7 +25,6 @@ export default async function NucleoPage(
     { data: payments },
     { data: inventoryRows },
     { data: members },
-    { data: locations },
   ] = await Promise.all([
     supabase
       .from("transactions")
@@ -48,29 +43,11 @@ export default async function NucleoPage(
       .from("organization_members")
       .select("id, role, user_id, agent_code, profiles(email, full_name)")
       .eq("organization_id", params.id),
-    // Control maestro Parte C: el código de agente se segmenta por
-    // sede — el selector solo aparece si la organización tiene
-    // alguna cargada (mismo fetch que ya usa transactions/page.tsx).
-    supabase.from("locations").select("id, name").eq("organization_id", params.id),
   ]);
-
-  // Si quien mira es control maestro y está en el equipo (se unió
-  // desde /admin como viewer transparente), se le ofrece "Salir".
-  const { data: isPlatformAdmin } = await supabase.rpc("am_i_platform_admin");
-  const isAdminVisiting =
-    !!isPlatformAdmin && (members ?? []).some((m: any) => m.user_id === user.sub);
 
   const tx = (allTx ?? []) as any[];
   const moneda = monedaComun(tx);
   const fmt = (n: number) => money(n, moneda);
-  const isAdmin = (members ?? []).some(
-    (m: any) => m.user_id === user.sub && ["owner", "admin"].includes(m.role)
-  );
-  // Pedido explícito del usuario: dueño/a y manager pueden sacar
-  // gente de su propio equipo (no cualquier "admin").
-  const canRemoveMembers = (members ?? []).some(
-    (m: any) => m.user_id === user.sub && ["owner", "manager"].includes(m.role)
-  );
 
   const now = new Date();
   const mesActual = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -277,80 +254,26 @@ export default async function NucleoPage(
       title: "Equipo",
       icon: "users",
       span: 6,
+      // Sólo lectura: administrar el equipo (sumar, sacar, roles,
+      // sedes) es configuración y vive en Configuración → Equipo. Acá
+      // queda el vistazo — quiénes son y con qué rol — que es lo que
+      // se mira a diario desde el Núcleo.
+      href: `/dashboard/org/${params.id}/settings/team`,
       node: (
-        <div className="relative z-10">
-          <div className="rows">
-            {(members ?? []).map((m: any) => (
-              <div key={m.id} className="row">
-                <div className="row-main">
-                  <div className="row-t">
-                    {m.profiles?.full_name ||
-                      m.profiles?.email ||
-                      "Miembro sin perfil visible"}
-                  </div>
-                  {m.agent_code && <div className="row-s">{m.agent_code}</div>}
+        <div className="rows relative z-10">
+          {(members ?? []).map((m: any) => (
+            <div key={m.id} className="row">
+              <div className="row-main">
+                <div className="row-t">
+                  {m.profiles?.full_name ||
+                    m.profiles?.email ||
+                    "Miembro sin perfil visible"}
                 </div>
-                <div className="row-v cool">{m.role}</div>
-                {canRemoveMembers && (
-                  <DeleteButton
-                    action={removeMember.bind(null, params.id, m.user_id)}
-                    confirmText={`¿Sacar a ${m.profiles?.full_name || m.profiles?.email || "esta persona"} del equipo?`}
-                    label="Sacar"
-                    compact
-                  />
-                )}
+                {m.agent_code && <div className="row-s">{m.agent_code}</div>}
               </div>
-            ))}
-          </div>
-
-          {isAdmin && (
-            <form
-              action={addMember.bind(null, params.id)}
-              className="mt-4 flex flex-col gap-2 border-t pt-4"
-            >
-              <label className="label" htmlFor="member-email">
-                Sumar a alguien que ya tenga cuenta
-              </label>
-              <input
-                id="member-email"
-                name="email"
-                type="email"
-                placeholder="persona@empresa.com"
-                required
-                autoComplete="email"
-                className="min-h-[44px] text-sm"
-              />
-              <select name="role" className="min-h-[44px] text-sm" aria-label="Rol">
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-              {(locations ?? []).length > 0 && (
-                <select name="location_id" className="min-h-[44px] text-sm" aria-label="Sede" defaultValue="">
-                  <option value="">Sin sede asignada</option>
-                  {(locations ?? []).map((l: any) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button type="submit" className="btn-hud btn-hud-primary">
-                <Icon name="users" size={15} />
-                Agregar
-              </button>
-            </form>
-          )}
-
-          {isAdminVisiting && (
-            <form action={leaveAsAdmin.bind(null, params.id)} className="mt-4 border-t pt-4">
-              <button type="submit" className="btn-hud w-full">
-                Salir (estaba viendo por dentro como control maestro)
-              </button>
-            </form>
-          )}
+              <div className="row-v cool">{m.role}</div>
+            </div>
+          ))}
         </div>
       ),
     },

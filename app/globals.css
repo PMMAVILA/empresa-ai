@@ -884,6 +884,44 @@ body {
     white-space: nowrap;
   }
 
+  /* Pestañas de configuración. Scrollean en horizontal en pantallas
+     chicas en vez de apilarse: cinco pestañas apiladas ocupan más alto
+     que el contenido que encabezan. */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin: -6px 0 20px;
+    padding-bottom: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+    min-height: 40px;
+    padding: 0 13px;
+    border-radius: var(--r-sm);
+    color: var(--ink-3);
+    font-size: 13px;
+    white-space: nowrap;
+    transition: color var(--t-quick) var(--e-out),
+      background var(--t-quick) var(--e-out);
+  }
+  .tab:hover {
+    color: var(--nucleus);
+    background: rgba(255, 246, 224, 0.05);
+  }
+  .tab[aria-current="page"] {
+    color: var(--amber);
+    background: rgba(255, 176, 32, 0.09);
+  }
+
   .sheet-scrim {
     position: fixed;
     inset: 0;

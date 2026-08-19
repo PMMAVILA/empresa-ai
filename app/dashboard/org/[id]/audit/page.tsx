@@ -1,5 +1,6 @@
 import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
+import SettingsTabs from "@/components/SettingsTabs";
 import { PageHead, Panel, Empty } from "@/components/Page";
 
 export default async function AuditPage(props: { params: Promise<{ id: string }> }) {
@@ -16,6 +17,7 @@ export default async function AuditPage(props: { params: Promise<{ id: string }>
   return (
     <OrgShell orgId={params.id} orgName={org.name} section="audit" email={user.email} deniedViews={deniedViews}>
       <PageHead title="AUDITORÍA" description="Quién cambió qué, y cuándo." />
+      <SettingsTabs orgId={params.id} active="audit" deniedViews={deniedViews} />
 
       <Panel title={`${logs?.length ?? 0} eventos`} icon="shield">
         {logs && logs.length > 0 ? (

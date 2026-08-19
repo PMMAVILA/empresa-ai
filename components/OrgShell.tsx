@@ -62,13 +62,24 @@ const GRUPOS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: "Configuración",
-    items: [
-      { key: "settings", icon: "layout", label: "Plan", path: "/settings" },
-      { key: "locations", icon: "grip", label: "Sedes", path: "/locations" },
-      { key: "preferences", icon: "cog", label: "Preferencias", path: "/preferences" },
-      { key: "audit", icon: "shield", label: "Auditoría", path: "/audit" },
-    ],
+    // Un solo destino: Plan, Equipo, Sedes, Preferencias y Auditoría
+    // son pestañas de la misma pantalla (ver SettingsTabs). Ocupaban
+    // cuatro casilleros del riel al mismo nivel que Clientes o
+    // Inventario — cosas que se tocan una vez cada varios meses
+    // compitiendo con las de todos los días.
+    items: [{ key: "settings", icon: "cog", label: "Configuración", path: "/settings" }],
   },
+];
+
+/** Vistas que ahora son pestañas de Configuración. Si el rol de quien
+ *  mira tiene denegada `settings` pero alguna de estas permitida, el
+ *  riel apunta a la primera que sí puede ver — si no, no habría forma
+ *  de llegar a ella. */
+const PESTANAS_CONFIG: { key: OrgSection; path: string }[] = [
+  { key: "settings", path: "/settings" },
+  { key: "locations", path: "/locations" },
+  { key: "preferences", path: "/preferences" },
+  { key: "audit", path: "/audit" },
 ];
 
 const NAV: NavItem[] = GRUPOS.flatMap((g) => g.items);
@@ -113,9 +124,22 @@ export default function OrgShell({
   const fijos = visibleNav.filter((n) => FIJOS_MOVIL.includes(n.key));
 
   // Riel de escritorio: los mismos grupos, ya filtrados por rol.
+  const configPermitida = PESTANAS_CONFIG.find((t) => permitido(t.key));
+  // Las pantallas de configuración siguen declarando su propia sección
+  // (`preferences`, `audit`, …) porque sus rutas no cambiaron, pero en
+  // el riel las representa un único ítem: sin esto, estando en
+  // Preferencias no se marcaba nada como activo.
+  const enConfig = PESTANAS_CONFIG.some((t) => t.key === section);
+  const activo = (n: NavItem) =>
+    n.key === "settings" ? enConfig : section === n.key;
+  const resolverPath = (n: NavItem) =>
+    n.key === "settings" ? (configPermitida?.path ?? n.path) : n.path;
+
   const gruposVisibles = GRUPOS.map((g) => ({
     label: g.label,
-    items: g.items.filter((n) => permitido(n.key)),
+    items: g.items.filter((n) =>
+      n.key === "settings" ? !!configPermitida : permitido(n.key)
+    ),
   })).filter((g) => g.items.length > 0);
 
   // El resto va a la hoja de "Más". Se calcula desde los grupos para
@@ -123,12 +147,16 @@ export default function OrgShell({
   const restoAgrupado: MoreNavGroup[] = GRUPOS.map((g) => ({
     label: g.label,
     items: g.items
-      .filter((n) => permitido(n.key) && !FIJOS_MOVIL.includes(n.key))
+      .filter((n) =>
+        n.key === "settings"
+          ? !!configPermitida
+          : permitido(n.key) && !FIJOS_MOVIL.includes(n.key)
+      )
       .map((n) => ({
-        href: `/dashboard/org/${orgId}${n.path}`,
+        href: `/dashboard/org/${orgId}${resolverPath(n)}`,
         icon: n.icon,
         label: n.label,
-        current: section === n.key,
+        current: activo(n),
       })),
   })).filter((g) => g.items.length > 0);
 
@@ -152,13 +180,18 @@ export default function OrgShell({
           </Link>
           {gruposVisibles.map((g) => (
             <section key={g.label}>
-              <p className="rail-group-label">{g.label}</p>
+              {/* Un grupo de un solo ítem que se llama igual que el
+                  grupo no necesita rótulo: sería "CONFIGURACIÓN" sobre
+                  "Configuración". */}
+              {!(g.items.length === 1 && g.items[0].label === g.label) && (
+                <p className="rail-group-label">{g.label}</p>
+              )}
               {g.items.map((n) => (
                 <Link
                   key={n.key}
-                  href={`/dashboard/org/${orgId}${n.path}`}
+                  href={`/dashboard/org/${orgId}${resolverPath(n)}`}
                   className="rail-link no-underline"
-                  aria-current={section === n.key ? "page" : undefined}
+                  aria-current={activo(n) ? "page" : undefined}
                 >
                   <Icon name={n.icon} size={16} />
                   {n.label}
