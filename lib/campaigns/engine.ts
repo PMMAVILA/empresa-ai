@@ -8,7 +8,7 @@
  * nadie se entere.
  *
  * Lo que devuelve entra tal cual en `transaction_item_adjustments`
- * (migración 0044), con la campaña y el código que lo causaron: de ahí
+ * (migración 0044a), con la campaña y el código que lo causaron: de ahí
  * sale poder responder cuánto costó y cuánto trajo cada campaña.
  */
 

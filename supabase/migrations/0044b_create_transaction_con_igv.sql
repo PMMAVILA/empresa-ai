@@ -1,10 +1,10 @@
--- Bloque A (continuación de 0044): el cálculo de la venta.
+-- Bloque A (continuación de 0044a): el cálculo de la venta.
 --
 -- Reemplaza el cuerpo de create_transaction, que sólo sumaba
 -- cantidad × precio. El orden es el estándar del rubro: primero se
 -- descuenta, después se calcula el impuesto sobre lo que queda.
 --
--- Va en su propia migración porque 0044 es esquema y esto es lógica:
+-- Va en su propia migración porque 0044a es esquema y esto es lógica:
 -- si alguna vez hay que corregir la aritmética, se toca sólo esto.
 
 -- Reemplaza el cálculo de create_transaction, que sólo sumaba

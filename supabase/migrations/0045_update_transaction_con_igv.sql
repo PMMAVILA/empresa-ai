@@ -1,6 +1,6 @@
 -- update_transaction quedó desalineada con el bloque A.
 --
--- La escribimos en 0042 cuando una línea era sólo cantidad × precio, y
+-- La escribimos en 0042a cuando una línea era sólo cantidad × precio, y
 -- recalcula el total sumando eso. Desde 0044b la venta también tiene
 -- descuento e impuesto — así que corregir "eran tres y no dos" sobre
 -- una venta con IGV le borraba el impuesto y los ajustes, y dejaba un

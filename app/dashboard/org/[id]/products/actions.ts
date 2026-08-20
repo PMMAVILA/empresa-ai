@@ -35,7 +35,7 @@ export async function createProduct(orgId: string, formData: FormData) {
     sku: (formData.get("sku") as string) || null,
     price: price ? Number(price) : null,
     cost: cost ? Number(cost) : null,
-    // Vacío = este producto no alerta por stock (ver migración 0041):
+    // Vacío = este producto no alerta por stock (ver migración 0041a):
     // sin un número no hay forma de saber qué es "poco" para él.
     min_stock: minStock ? Number(minStock) : null,
   });

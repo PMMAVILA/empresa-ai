@@ -747,40 +747,105 @@ Completado:
       sigue fuera de esta pasada, pero ya no está bloqueado por
       infraestructura).
 
-- [x] Canal de WhatsApp — infraestructura lista, pendiente de probar
-      en vivo (Paso 25, parte 2, sección 28 de la spec): se descartó
-      una propuesta inicial (VM + framework de terceros no verificado)
-      porque reemplazaba todo el agente/herramientas/memoria/Freemium
-      ya construidos por un bot desconectado de los datos reales de la
-      organización — en cambio, WhatsApp es un canal más de entrada al
-      **mismo** agente (`handleChat`, ahora exportada desde
-      `app/api/org/[id]/chat/route.ts` para reuso). El número
-      conectado pertenece a un **usuario** de una organización (mismo
-      patrón que Google, `user_integrations`), no a la organización en
-      abstracto ni a un cliente externo anónimo: tabla nueva
-      `whatsapp_connections` (`wa_id` único → `user_id` +
-      `organization_id`), RLS `auth.uid() = user_id`. Nuevo
-      `lib/supabase/service.ts` (cliente con `SUPABASE_SERVICE_ROLE_KEY`,
-      primero en el proyecto) porque el webhook no tiene cookies de
-      sesión — la identidad real se valida buscando el `wa_id` antes
-      de tocar cualquier dato, mismo nivel de confianza que una sesión
-      válida. `app/api/whatsapp/webhook/route.ts`: handshake de
-      verificación de Meta, y en cada mensaje real arma el mismo
-      contexto que el chat web (duplicado a propósito, no refactor de
-      esa ruta ya probada — mismo criterio del Paso 22), chequea
-      Freemium (Paso 23), llama `handleChat` tal cual, persiste en
-      `chat_messages`, responde por WhatsApp
-      (`lib/whatsapp.ts` → Graph API de Meta). UI de conexión nueva en
-      `/dashboard/integrations`. Solo texto por ahora (audio/fotos/
-      documentos, que la spec también pide, quedan para una siguiente
-      pasada). **No se pudo probar en vivo todavía**: al crear la app
-      de Meta for Developers, la cuenta de Business del usuario quedó
-      restringida ("prohibited from advertising, including app
-      sharing") — se apeló, con una espera de Meta de ~4 días. El
-      código queda completo y verificado con `tsc`/`get_advisors`, a
-      la espera de credenciales reales (`WHATSAPP_ACCESS_TOKEN`,
-      `WHATSAPP_VERIFY_TOKEN`, número de prueba) para la verificación
-      en vivo de punta a punta.
+- [x] Canal de mensajería — **Telegram**, reemplaza del todo a
+      WhatsApp (Paso 25, parte 2, sección 28 de la spec). Primero se
+      construyó sobre WhatsApp: se descartó una propuesta inicial (VM
+      + framework de terceros no verificado) porque reemplazaba todo
+      el agente/herramientas/memoria/Freemium ya construidos por un
+      bot desconectado de los datos reales de la organización, y en
+      cambio se conectó como un canal más de entrada al **mismo**
+      agente (`handleChat`, exportada desde
+      `app/api/org/[id]/chat/route.ts` para reuso). Quedó completo y
+      verificado con `tsc`/`get_advisors`, pero **nunca se pudo probar
+      en vivo**: al crear la app de Meta for Developers, la cuenta de
+      Business del usuario quedó restringida ("prohibited from
+      advertising, including app sharing") — apelada, sin fecha cierta
+      de resolución.
+
+      Mientras se esperaba, el usuario preguntó por alternativas
+      escalables. Se evaluó **Baileys** (librería no oficial que
+      emula WhatsApp Web) y se descartó explícitamente: viola los
+      Términos de Servicio de WhatsApp, detección típica en 2–8
+      semanas, y el baneo es **permanente y sin apelación** — riesgo
+      inaceptable para un negocio real con clientes reales. Se optó
+      por **Telegram Bot API**: oficial, 100% gratis, sin límite de
+      mensajes, sin riesgo de baneo por automatizar. Decisión
+      explícita del usuario: reemplazar del todo, no mantener
+      WhatsApp en paralelo — `whatsapp_connections` estaba vacía en
+      producción (nunca se probó en vivo, justo por el bloqueo), así
+      que se borró limpio en vez de dejar código/tabla en desuso
+      (migración `0044_telegram.sql`).
+
+      Mismo diseño que tenía WhatsApp, con un solo cambio real: cómo
+      se vincula la cuenta. Telegram no tiene un dato como el
+      "`wa_id`/`phone_number_id`" de Meta para pegar a mano — el
+      patrón nativo es un **deep-link con código de un solo uso**
+      (`https://t.me/<bot>?start=<code>`): desde
+      `/dashboard/integrations` se genera un código
+      (`telegram_link_codes`, vence en 15 minutos), el usuario toca
+      "Iniciar" en Telegram, y `app/api/telegram/webhook/route.ts`
+      recibe el `/start <code>` y completa el vínculo en
+      `telegram_connections` (`chat_id` único → `user_id` +
+      `organization_id`, RLS `auth.uid() = user_id`, `organization_id`
+      con `on delete cascade` — a diferencia de como estaba
+      `whatsapp_connections`, corregido acá siguiendo el mismo
+      criterio ya aplicado en la auditoría de FKs de esta sesión). El
+      resto es igual: el webhook arma el mismo contexto que el chat
+      web (duplicado a propósito, no refactor de esa ruta ya probada),
+      chequea Freemium (Paso 23), llama `handleChat` tal cual, persiste
+      en `chat_messages`, responde por Telegram (`lib/telegram.ts`).
+      `tableToText` se movió a `lib/chat-format.ts` (genérico, no
+      específico de ningún canal).
+
+      **Verificado en dos pasadas.** Primero, sin bot real todavía: se
+      simuló el payload exacto que manda Telegram contra el webhook
+      corriendo en local (`curl` con un `/start <code>` real generado
+      en la base) — confirmado que crea la conexión y consume el
+      código; un segundo mensaje simulado confirmó que encuentra la
+      conexión, pasa el chequeo de Freemium, llama a `handleChat` (se
+      guardó la ida y vuelta real en `chat_messages`), y llega hasta
+      `sendTelegramMessage` (falla ahí con "TOKEN no configurado",
+      esperado en ese momento). Después: bot real creado con
+      @BotFather (`@EmpresaAI_BOT`), `TELEGRAM_BOT_TOKEN`/
+      `TELEGRAM_BOT_USERNAME` cargadas en Vercel, webhook registrado
+      con `setWebhook` contra la URL de producción, y el mismo `/start
+      <code>` simulado repetido directo contra
+      `https://empresa-ai-app.vercel.app/api/telegram/webhook` —
+      confirmó la conexión real en producción. Bug de despliegue en el
+      camino: el primer link generado en `/dashboard/integrations`
+      salió con `https://t.me/undefined?start=...` — `TELEGRAM_BOT_USERNAME`
+      no estaba tomando en el deploy (error del propio deploy en
+      Vercel, no del código); corregido por el usuario y confirmado
+      **funcionando de punta a punta con una cuenta de Telegram real**.
+
+      **Bug real encontrado en el camino, fuera de esta pasada**: al
+      simular el mensaje, Groq devolvió 404 para el modelo
+      `llama-3.3-70b-versatile` (deprecado) — el orquestador sí tiene
+      failover y recuperó con Gemini, pero el paso de generar la
+      respuesta final vía Groq no, y cayó al mensaje genérico de
+      error. Afecta también al chat web, no es específico de Telegram.
+      Falta actualizar `GROQ_MODEL` a un modelo vigente.
+
+      **Arreglado**: confirmado contra
+      [console.groq.com/docs/deprecations](https://console.groq.com/docs/deprecations)
+      que `llama-3.3-70b-versatile` fue efectivamente dado de baja el
+      16/08/2026 (cayó justo antes de esta pasada, 19/08/2026) — el
+      404 en vivo coincide exactamente con esa fecha. Reemplazo
+      recomendado por la propia tabla de deprecaciones de Groq:
+      `openai/gpt-oss-120b`. `GROQ_MODEL` actualizado en `.env.local`,
+      `.env.local.example` y el fallback hardcodeado en
+      `lib/ai/providers.ts`/`scripts/diagnostico-ia.mjs` (por si la
+      variable de entorno faltara, que no apunten a un modelo ya
+      caído). Pendiente replicar en Vercel (producción) — no se pudo
+      hacer desde acá: la CLI de Vercel no tenía sesión iniciada en
+      esta máquina y loguearse requiere confirmación del usuario.
+
+      **Verificado en vivo, dos formas**: `npm run diagnostico` pasó
+      de `✗ Groq MODELO INEXISTENTE` a `✓ Groq FUNCIONA — openai/gpt-oss-120b`;
+      y una llamada real al mismo camino que usa `handleChat`
+      (`callOrchestrator` → elige `route_to_model` → `callGroq`, con
+      el mensaje "Hola, ¿cómo estás?") devolvió una respuesta real de
+      Groq en vez de 404 y del mensaje genérico de fallback.
 
 - [x] Migración a Next.js 16 + React 19 (seguridad): resuelve ~20
       vulnerabilidades de severidad alta que reportaba `npm audit`
@@ -1051,7 +1116,7 @@ propio plan aprobado):
   soft-delete, nunca llegó a arreglarse el trigger en sí porque dejó
   de hacer falta.
 - Todo lo demás: reportes, alertas, tareas, memoria, Freemium,
-  comunidad, WhatsApp, y el resto de los widgets de la sección 11
+  comunidad, Telegram, y el resto de los widgets de la sección 11
   (alertas, proyecciones, campañas, proyectos, tareas, reportes —
   dependen de entidades que no existen todavía).
 
@@ -1095,7 +1160,7 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 | 22 | Memoria | 🟡 Parcial (`Paso 22`: empresarial ya existía, preferencias + conversacional nuevas y en uso real; habilidades pendiente) |
 | 23 | Freemium | 🟡 Parcial (`Paso 23`: plan/uso medidos y bloqueados con límites provisionales en los 3 puntos reales de consumo IA/OCR/storage + cupo de miembros; toggle manual de plan sin pasarela de pago; falta probar el flujo completo logueado en el navegador) |
 | 24 | Comunidad | 🟡 Parcial (`Paso 24`: preguntas/recomendaciones/experiencias por categoría, separación total de datos privados por construcción, motor de conocimiento en el chat; faltan comunidades con membresía propia, búsqueda semántica y búsqueda externa real) |
-| 25 | WhatsApp | 🟡 Parcial (`Paso 25`: app desplegada a Vercel, webhook + tabla de conexiones + reuso del agente ya construidos y verificados con tsc/advisors; falta la prueba en vivo de punta a punta, bloqueada por una apelación de cuenta en Meta con ~4 días de espera) |
+| 25 | Canal de mensajería | ✅ Avanzado (`Paso 25`: reemplazado WhatsApp por Telegram tras el bloqueo de Meta — Bot API oficial y gratis; webhook + tablas de conexión + reuso del agente, verificado de punta a punta con una cuenta real de Telegram en producción) |
 | 26 | Pruebas automatizadas | 🟡 Parcial (`Paso 26`: Vitest, Tier A — 6 tests deterministas contra Supabase real, todos pasan — y Tier B — evaluación del agente con LLM real, 3/6, línea de base honesta sin inflar; faltan búsqueda semántica, anomalías e interpretar factura, sin tool 1:1 hoy) |
 | 27 | Prueba piloto con negocios reales | 🟡 Parcial (`Paso 27`: Amaranta Perfumería, organización real + 2 sedes con stock separado — necesidad real que llevó a construir sedes/sucursales desde cero; falta que las 6 personas restantes del equipo se sumen) |
 | 28 | Medir uso, costos, errores y retención | ⬜ Pendiente |
@@ -1119,8 +1184,8 @@ Sub-pasadas, todas dentro del bloque de IA del Paso 11-13).
 
 ### Conteo total (40 puntos)
 
-- **Avanzados: 28** (Pasos 1–17 y 19 de la spec + las 10 Sub-pasadas)
-- **Parcial: 9** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 25 WhatsApp, Paso 26 pruebas, Paso 27 piloto — cada uno con su porción hecha, ver detalle en la tabla)
+- **Avanzados: 29** (Pasos 1–17, 19 y 25 de la spec + las 10 Sub-pasadas)
+- **Parcial: 8** (Paso 18 widgets, Paso 20 alertas, Paso 21 tareas, Paso 22 memoria, Paso 23 Freemium, Paso 24 comunidad, Paso 26 pruebas, Paso 27 piloto — cada uno con su porción hecha, ver detalle en la tabla)
 - **Pendientes: 3** (Pasos 28–30 de la spec)
 
 ## Instalar y correr
@@ -1156,6 +1221,12 @@ Site URL/Redirect URLs en el dashboard de Supabase para que coincidan).
   propio de empresa-ai. **No hay `GOOGLE_REFRESH_TOKEN` fijo acá** —
   cada usuario conecta su propia cuenta desde `/dashboard/integrations`,
   el token se guarda por usuario en `user_integrations`.
+- Invitar usuarios y alta pública mandan el email nativo de Supabase
+  tal cual (sin personalizar la plantilla, sin plan Pro) — no hace
+  falta ninguna variable de entorno nueva para esto. Ver "Fix real y
+  gratis del link de confirmación" más abajo (se probó primero con
+  Resend como proveedor aparte; se descartó por el límite de su
+  sandbox gratuito).
 
 `.env.local` está en `.gitignore`, nunca se sube al repositorio.
 
@@ -1662,6 +1733,83 @@ una cuenta real con uso real) → antes de esta migración habría
 fallado; después, el `DELETE FROM auth.users` corrió limpio y la fila
 de auditoría sobrevivió con `user_id: null`. `tsc`/`npm run build`
 limpios.
+
+**Bug real reportado por el usuario**: "Falta token_hash o type" al
+abrir el link de invitación de un usuario nuevo. `inviteUserByEmail()`
+manda ese correo con la plantilla "Invite user" del dashboard de
+Supabase — sin personalizar, el link por defecto (`{{
+.ConfirmationURL }}`) apunta al endpoint de verificación **de
+Supabase**, no a `/auth/confirm` directo. Personalizar esa plantilla
+para que pase `token_hash`/`type` exige plan Pro — no disponible en
+este proyecto (probado en vivo: el editor del dashboard pide
+upgrade).
+
+**Primer intento (descartado)**: evitar el mailer de Supabase del
+todo — `generateLink()` arma el link real sin mandar el correo, y un
+proveedor aparte (Resend, plan gratis) lo manda en su lugar. Andaba
+para invitaciones y alta pública, pero **sin un dominio propio
+verificado, el sandbox gratuito de Resend solo entrega a la dirección
+exacta del dueño de la cuenta** — ni siquiera acepta un alias `+` de
+esa misma bandeja (confirmado en vivo: "You can only send testing
+emails to your own email address"). Bloqueaba invitar o dar de alta a
+cualquier persona que no fuera el dueño de la cuenta de Resend —
+inaceptable para un producto real. Se descartó.
+
+**Fix real y gratis del link de confirmación**: se confirmó contra la
+[documentación oficial de Supabase](https://supabase.com/docs/guides/auth/auth-email-templates)
+que la plantilla DEFAULT (sin personalizar, sin plan Pro) sí funciona
+— pero no como asumía el código viejo. Cita textual: *"the default
+email link will redirect the user after verification to the redirect
+URL with the session in the query fragments"*. Es decir: Supabase
+valida el token en su propio servidor y recién ahí redirige a nuestro
+`redirectTo`/`emailRedirectTo` con la sesión ya armada en el
+**fragmento** de la URL (`#access_token=...&refresh_token=...&type=...`),
+no en query params — el fragmento nunca se manda al servidor, por eso
+`app/auth/confirm/route.ts` (ruta de servidor, buscaba `token_hash`/
+`type` en query params) nunca lo iba a poder leer, sin importar qué
+parámetro buscara.
+
+Reemplazado por `app/auth/confirm/page.tsx` (**página cliente**, no
+ruta de servidor): lee `window.location.hash` con `URLSearchParams`,
+llama `supabase.auth.setSession({ access_token, refresh_token })`, y
+si `type === "invite"` redirige a `app/auth/set-password/page.tsx`
+(pantalla nueva — gap real detectado en el camino: `inviteUserByEmail()`
+crea la cuenta sin contraseña por diseño, y no existía ninguna
+pantalla para que la persona invitada eligiera la suya; sin esto
+quedaba con una sesión de una sola vez, sin forma de volver a entrar).
+`inviteUser` (`app/admin/users/actions.ts`) y `signup`
+(`app/auth/signup/actions.ts`) volvieron a llamar directo a
+`inviteUserByEmail()`/`signUp()` — sin Resend, sin `generateLink()`,
+sin límite de destinatarios. `lib/email/resend.ts` se borró y se
+desinstaló el paquete `resend`.
+
+**Segundo bug real encontrado al armar esto**: `signUp()` con el
+cliente normal de `@supabase/ssr` arma un link de confirmación
+distinto — `?code=` en vez de fragmento, porque `@supabase/ssr` usa
+PKCE por default. `exchangeCodeForSession()` tiraba "PKCE code
+verifier not found in storage" **pese a que la cookie del verifier sí
+estaba presente** (confirmado con `document.cookie` en vivo) — una
+incompatibilidad real entre cómo `@supabase/auth-js` 2.112 nombra esas
+cookies (con un id de "flow" concurrente) y cómo `@supabase/ssr`
+0.12.4 (la versión estable más nueva disponible, no desactualizada)
+las busca. Se evita del todo forzando `flowType: "implicit"` en
+`lib/supabase/server.ts` y `lib/supabase/client.ts` — ningún flujo de
+esta app usa `signInWithOAuth` (Google se conecta aparte, ver
+`app/api/auth/google/callback`), así que no hay downside real: el
+link de confirmación de alta pública vuelve a mandar la sesión en el
+fragmento, igual que ya funciona para las invitaciones.
+
+**Verificado en vivo, de punta a punta**: invitación real a una
+cuenta de prueba (no la del dueño de la plataforma — ahí es donde
+Resend fallaba) → llegó el email nativo de Supabase → clic en el link
+→ `/auth/confirm` → `/auth/set-password` → entró al dashboard
+autenticado, `auth.users.confirmed_at` seteado. Alta pública: usuario
+creado sin confirmar con password ya seteado, igual que antes;
+confirmación por email bloqueada en esta pasada por el límite de
+envíos del mailer gratis de Supabase (tantas pruebas seguidas gastaron
+la cuota) — mismo mecanismo de `/auth/confirm` ya probado end-to-end
+por el lado de invitación, pendiente una verificación real más en
+producción cuando el límite resetee.
 
 ## Patrón de tablas de negocio
 

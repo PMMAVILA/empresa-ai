@@ -11,7 +11,7 @@ function fecha(iso: string | null) {
 }
 
 export default async function AdminUsersPage(props: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; invited?: string }>;
 }) {
   const searchParams = await props.searchParams;
   const { supabase } = await requirePlatformAdmin();
@@ -24,6 +24,16 @@ export default async function AdminUsersPage(props: {
       <ErrorBanner message={searchParams.error} />
 
       <div className="flex flex-col gap-4">
+        {searchParams.invited && (
+          <p
+            role="status"
+            className="relative z-10 rounded-lg border px-3 py-2.5 text-sm"
+            style={{ borderColor: "rgba(255,176,32,.35)", background: "rgba(255,176,32,.08)" }}
+          >
+            Invitación enviada a <strong>{searchParams.invited}</strong>.
+          </p>
+        )}
+
         <Panel title="Invitar usuario" icon="users">
           <form action={inviteUser} className="relative z-10 flex flex-col gap-2 sm:flex-row">
             <input
@@ -39,8 +49,8 @@ export default async function AdminUsersPage(props: {
             </button>
           </form>
           <p className="row-s relative z-10 mt-2">
-            Supabase manda un email de invitación — la persona pone su propia
-            contraseña, nunca se maneja acá.
+            Le manda un email con un link de invitación de un solo uso — pone
+            su propia contraseña, nunca se maneja acá.
           </p>
         </Panel>
 

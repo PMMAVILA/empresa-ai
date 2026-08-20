@@ -128,7 +128,7 @@ export default async function NucleoPage(
   const nPagar = n(ctas?.n_pagar);
 
   // Inventario: unidades y valor a costo. Lo que está por debajo del
-  // mínimo ya no se calcula acá — desde la migración 0041 existe
+  // mínimo ya no se calcula acá — desde la migración 0041a existe
   // products.min_stock y eso genera una alerta, que aparece en el
   // widget de arriba.
   const stock = (inventoryRows ?? []) as any[];

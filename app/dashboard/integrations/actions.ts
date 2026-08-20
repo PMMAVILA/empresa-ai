@@ -63,12 +63,14 @@ const SIGNATURE_SANITIZE_CONFIG: sanitizeHtml.IOptions = {
   allowedSchemesByTag: { img: ["data", "http", "https"] },
 };
 
-// Paso 25 (WhatsApp): un usuario vincula su propio número (formato de
-// Meta, sin "+" ni espacios, ej. "51999999999") a UNA organización —
-// mismo patrón que Google (user_integrations), pero acá hace falta
-// también organization_id porque el mensaje entrante va directo a
-// handleChat con esa organización como contexto.
-export async function connectWhatsApp(formData: FormData) {
+// Reemplaza a connectWhatsApp/disconnectWhatsApp (WhatsApp bloqueado
+// por Meta, Baileys descartado por riesgo de baneo — ver README).
+// Telegram no tiene un dato como "wa_id"/"phone_number_id" para pegar
+// a mano — se genera un código de un solo uso (telegram_link_codes,
+// vence en 15 min) y se arma el deep-link https://t.me/<bot>?start=<code>;
+// app/api/telegram/webhook/route.ts lo consume cuando el usuario toca
+// "Iniciar" en Telegram.
+export async function generateTelegramLink(formData: FormData) {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub as string | undefined;
@@ -77,31 +79,40 @@ export async function connectWhatsApp(formData: FormData) {
   }
 
   const orgId = (formData.get("organization_id") as string) || "";
-  const waId = ((formData.get("wa_id") as string) || "").replace(/[^0-9]/g, "");
-  const phoneNumberId = (formData.get("phone_number_id") as string) || "";
 
-  const volverA = `/dashboard/org/${orgId}/preferences`;
+  // A dónde volver con el código. Existe porque el panel de Telegram
+  // también se muestra dentro de Preferencias de una organización
+  // (donde el contexto ya está dado y no hace falta elegirla): sin
+  // esto, conectar desde ahí te sacaba a la pantalla de nivel de
+  // cuenta. Nada del flujo de Telegram cambia — sigue siendo el mismo
+  // código de un solo uso y el mismo deep-link.
+  //
+  // Se acepta sólo una ruta interna: `redirect_to` llega en el
+  // formulario, así que una página cualquiera podría postear acá con
+  // un destino externo y usar esto como redirección abierta. Un "//"
+  // al principio también sale del sitio (es una URL protocol-relative).
+  const pedido = (formData.get("redirect_to") as string) || "";
+  const volverA =
+    pedido.startsWith("/") && !pedido.startsWith("//") ? pedido : "/dashboard/integrations";
 
-  if (!orgId || !waId || !phoneNumberId) {
-    redirect(
-      volverA + "?error=" +
-        encodeURIComponent("Completá tu número de WhatsApp y el Phone Number ID")
-    );
+  if (!orgId) {
+    redirect(volverA + "?error=" + encodeURIComponent("Elegí una organización"));
   }
 
-  const { error } = await supabase.from("whatsapp_connections").upsert(
-    { user_id: userId, organization_id: orgId, wa_id: waId, phone_number_id: phoneNumberId },
-    { onConflict: "wa_id" }
-  );
+  const { data: linkCode, error } = await supabase
+    .from("telegram_link_codes")
+    .insert({ user_id: userId, organization_id: orgId })
+    .select("code")
+    .single();
 
   if (error) {
     redirect(volverA + "?error=" + encodeURIComponent(error.message));
   }
 
-  revalidatePath(volverA);
+  redirect(`${volverA}?telegram_code=${linkCode!.code}`);
 }
 
-export async function disconnectWhatsApp(orgId: string) {
+export async function disconnectTelegram() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub as string | undefined;
@@ -109,9 +120,9 @@ export async function disconnectWhatsApp(orgId: string) {
     redirect("/auth/login");
   }
 
-  await supabase.from("whatsapp_connections").delete().eq("user_id", userId);
+  await supabase.from("telegram_connections").delete().eq("user_id", userId);
 
-  revalidatePath(`/dashboard/org/${orgId}/preferences`);
+  revalidatePath("/dashboard/integrations");
 }
 
 export async function disconnectGoogle() {

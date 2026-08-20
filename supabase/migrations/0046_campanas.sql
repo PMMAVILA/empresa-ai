@@ -1,6 +1,6 @@
 -- Bloque B: campañas medibles.
 --
--- Lo que hace que sean medibles no está acá sino en 0044:
+-- Lo que hace que sean medibles no está acá sino en 0044a:
 -- transaction_item_adjustments guarda el descuento como fila con su
 -- campaign_id. Esta migración define qué es una campaña y con qué
 -- códigos entra; la atribución ya tiene dónde vivir.

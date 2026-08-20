@@ -154,7 +154,7 @@ export const findTransactions: AgentTool<z.infer<typeof findTransactionsSchema>>
 
 // El catálogo no tenía ninguna herramienta de modificación: un error
 // dictado era permanente por voz. Se apoya en el RPC update_transaction
-// (migración 0042), que recalcula el total con la misma aritmética que
+// (migración 0042a), que recalcula el total con la misma aritmética que
 // create_transaction y se niega a dejarlo por debajo de lo ya cobrado.
 const updateTransactionSchema = z.object({
   transaction_id: z

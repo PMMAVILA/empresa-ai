@@ -1,18 +1,25 @@
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
-// Paso 25 (WhatsApp): cliente con SUPABASE_SERVICE_ROLE_KEY — bypasea
-// la RLS por completo. Originalmente solo para el webhook de WhatsApp
-// (sin cookies ni sesión de usuario, no hay con qué armar el cliente
+// Paso 25 (canal de mensajería — Telegram, reemplaza a WhatsApp):
+// cliente con SUPABASE_SERVICE_ROLE_KEY — bypasea la RLS por
+// completo. Originalmente solo para el webhook de mensajería (sin
+// cookies ni sesión de usuario, no hay con qué armar el cliente
 // normal de lib/supabase/server.ts); Control maestro Parte B lo suma
 // también para las acciones de gestión de usuarios en
 // app/admin/users/actions.ts (supabase.auth.admin.* — invitar/dar de
 // baja cuentas — exige service role, no hay otra forma).
 //
-// En AMBOS casos la identidad/autorización real se valida con el
+// En ambos casos la identidad/autorización real se valida con el
 // cliente normal (RLS) ANTES de crear este — el webhook busca el
-// `wa_id` en `whatsapp_connections` primero, y las acciones de
+// `chat_id` en `telegram_connections` primero, y las acciones de
 // app/admin/users/ llaman requirePlatformAdmin() primero. Nunca se
 // crea este cliente como atajo para saltarse esa validación.
+//
+// (app/auth/signup/actions.ts probó usarlo también, vía generateLink()
+// + Resend, para evitar el mailer nativo de Supabase — se volvió a
+// signUp() plano con el cliente normal, sin service role, al
+// descartarse Resend por su límite de sandbox. Ver ese archivo y
+// app/admin/users/actions.ts para el detalle del fix real.)
 //
 // NUNCA importar esto desde código que corre en el navegador ni desde
 // nada que reciba organization_id/user_id directo del cliente sin
