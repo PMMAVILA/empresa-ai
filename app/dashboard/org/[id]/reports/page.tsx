@@ -2,8 +2,14 @@ import { requireOrgView } from "@/lib/org";
 import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
-import { generateReport, deleteReport } from "./actions";
 import { DeleteButton } from "@/components/DeleteButton";
+import FiltroPeriodo from "@/components/FiltroPeriodo";
+import Kpi from "@/components/Kpi";
+import { SerieTiempo, Barras } from "@/components/Grafico";
+import { money } from "@/lib/money";
+import { rangoDesdeParams, type PeriodType } from "@/lib/reports/periods";
+import { contarLaHistoria, proyeccion, type ResumenPeriodo } from "@/lib/reports/consejos";
+import { generateReport, deleteReport } from "./actions";
 
 const PERIOD_LABELS: Record<string, string> = {
   daily: "Diario",
@@ -14,29 +20,320 @@ const PERIOD_LABELS: Record<string, string> = {
   custom: "Personalizado",
 };
 
-export default async function ReportsPage(
-  props: {
-    params: Promise<{ id: string }>;
-    searchParams: Promise<{ error?: string }>;
-  }
-) {
+const VACIO: ResumenPeriodo = {
+  ingresos: 0,
+  egresos: 0,
+  utilidad: 0,
+  ventas: 0,
+  ticket_promedio: 0,
+  descuentos: 0,
+};
+
+const numerar = (r: Record<string, unknown> | undefined | null): ResumenPeriodo =>
+  r
+    ? {
+        ingresos: Number(r.ingresos ?? 0),
+        egresos: Number(r.egresos ?? 0),
+        utilidad: Number(r.utilidad ?? 0),
+        ventas: Number(r.ventas ?? 0),
+        ticket_promedio: Number(r.ticket_promedio ?? 0),
+        descuentos: Number(r.descuentos ?? 0),
+      }
+    : VACIO;
+
+const primera = <T,>(d: T[] | T | null): T | null =>
+  Array.isArray(d) ? (d[0] ?? null) : d;
+
+type Params = {
+  error?: string;
+  periodo?: string;
+  desde?: string;
+  hasta?: string;
+  sede?: string;
+};
+
+export default async function ReportsPage(props: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Params>;
+}) {
   const searchParams = await props.searchParams;
   const params = await props.params;
   const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "reports");
 
-  const { data: reports } = await supabase
-    .from("reports")
-    .select("id, period_type, period_start, period_end, narrative, created_at")
-    .eq("organization_id", params.id)
-    .order("created_at", { ascending: false });
+  const rango = rangoDesdeParams(searchParams.periodo, searchParams.desde, searchParams.hasta, "quarterly");
+  const sede = searchParams.sede || null;
+
+  const argsPeriodo = {
+    org_id: params.id,
+    p_desde: rango.start,
+    p_hasta: rango.end,
+    p_location_id: sede,
+  };
+
+  const [
+    { data: resumenActual },
+    { data: resumenAnterior },
+    { data: porDia },
+    { data: porSede },
+    { data: porCampana },
+    { data: porProducto },
+    { data: porVendedor },
+    { data: locations },
+    { data: reports },
+  ] = await Promise.all([
+    supabase.rpc("reporte_resumen", argsPeriodo),
+    supabase.rpc("reporte_resumen", {
+      org_id: params.id,
+      p_desde: rango.previousStart,
+      p_hasta: rango.previousEnd,
+      p_location_id: sede,
+    }),
+    supabase.rpc("reporte_por_dia", argsPeriodo),
+    // Por sede no se filtra por sede: la gracia de esa tabla es
+    // comparar unas contra otras.
+    supabase.rpc("reporte_por_sede", {
+      org_id: params.id,
+      p_desde: rango.start,
+      p_hasta: rango.end,
+    }),
+    supabase.rpc("reporte_por_campana", argsPeriodo),
+    supabase.rpc("reporte_por_producto", { ...argsPeriodo, p_limite: 10 }),
+    supabase.rpc("reporte_por_vendedor", argsPeriodo),
+    supabase.from("locations").select("id, name").eq("organization_id", params.id).order("name"),
+    supabase
+      .from("reports")
+      .select("id, period_type, period_start, period_end, narrative, created_at")
+      .eq("organization_id", params.id)
+      .order("created_at", { ascending: false })
+      .limit(10),
+  ]);
+
+  const actual = numerar(primera(resumenActual) as Record<string, unknown> | null);
+  const anterior = numerar(primera(resumenAnterior) as Record<string, unknown> | null);
+
+  const dias = ((porDia ?? []) as { dia: string; ingresos: string; egresos: string; ventas: number }[]).map(
+    (d) => ({ dia: d.dia, ingresos: Number(d.ingresos), egresos: Number(d.egresos), ventas: Number(d.ventas) })
+  );
+  const sedes = ((porSede ?? []) as { sede: string; ingresos: string; egresos: string; utilidad: string; ventas: number }[])
+    .map((s) => ({ sede: s.sede, ingresos: Number(s.ingresos), utilidad: Number(s.utilidad), ventas: Number(s.ventas) }));
+  const campanas = ((porCampana ?? []) as { campana: string; usos: number; unidades: string; descuento: string; ingreso_atribuido: string }[])
+    .map((c) => ({
+      campana: c.campana,
+      usos: Number(c.usos),
+      descuento: Number(c.descuento),
+      ingreso_atribuido: Number(c.ingreso_atribuido),
+    }));
+  const productos = ((porProducto ?? []) as { producto: string; unidades: string; ingresos: string; descuento: string }[])
+    .map((p) => ({ producto: p.producto, unidades: Number(p.unidades), ingresos: Number(p.ingresos) }));
+  const vendedores = ((porVendedor ?? []) as { vendedor: string; ventas: number; ingresos: string; ticket_promedio: string }[])
+    .map((v) => ({
+      vendedor: v.vendedor,
+      ventas: Number(v.ventas),
+      ingresos: Number(v.ingresos),
+      ticket: Number(v.ticket_promedio),
+    }));
+
+  const historia = contarLaHistoria({
+    actual,
+    anterior,
+    porDia: dias.map((d) => ({ dia: d.dia, ingresos: d.ingresos, ventas: d.ventas })),
+    porSede: sedes,
+    porCampana: campanas,
+    porProducto: productos,
+  });
+
+  const proy = proyeccion(dias.map((d) => ({ dia: d.dia, ingresos: d.ingresos, ventas: d.ventas })));
+
+  const variacion =
+    anterior.ingresos > 0 ? (actual.ingresos - anterior.ingresos) / anterior.ingresos : null;
 
   return (
-    <OrgShell orgId={params.id} orgName={org.name} section="reports" email={user.email} deniedViews={deniedViews}>
-      <PageHead title="REPORTES" description="Con narrativa, no solo tablas." />
+    <OrgShell
+      orgId={params.id}
+      orgName={org.name}
+      section="reports"
+      email={user.email}
+      deniedViews={deniedViews}
+    >
+      <PageHead
+        title="REPORTES"
+        description={`${rango.label} · del ${rango.start} al ${rango.end}${
+          sede ? "" : " · todas las sedes"
+        }. Comparado contra el período anterior de igual duración (${rango.previousStart} a ${rango.previousEnd}).`}
+      />
       <ErrorBanner message={searchParams.error} />
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Panel title={`${reports?.length ?? 0} reportes`} icon="trend">
+      <FiltroPeriodo
+        action={`/dashboard/org/${params.id}/reports`}
+        periodo={(searchParams.periodo as PeriodType) ?? "quarterly"}
+        desde={searchParams.desde}
+        hasta={searchParams.hasta}
+        sede={searchParams.sede}
+        locations={locations ?? []}
+      />
+
+      <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Kpi
+          label="Ingresos"
+          valor={money(actual.ingresos)}
+          hint={
+            variacion === null
+              ? "Sin período anterior para comparar"
+              : `${variacion >= 0 ? "+" : ""}${(variacion * 100).toFixed(1)}% vs. período anterior`
+          }
+          tono="profit"
+        />
+        <Kpi label="Egresos" valor={money(actual.egresos)} tono="loss" />
+        <Kpi
+          label="Utilidad"
+          valor={money(actual.utilidad)}
+          hint={
+            actual.ingresos > 0
+              ? `Margen ${((actual.utilidad / actual.ingresos) * 100).toFixed(1)}%`
+              : undefined
+          }
+          tono={actual.utilidad >= 0 ? "profit" : "loss"}
+        />
+        <Kpi
+          label="Ticket promedio"
+          valor={money(actual.ticket_promedio)}
+          hint={`${actual.ventas} ventas · ${money(actual.descuentos)} en descuentos`}
+        />
+      </div>
+
+      {/* El spot de storytelling: lo primero que se lee, antes que
+          cualquier tabla. Las tablas contestan "cuánto"; esto contesta
+          "y entonces qué hago". */}
+      <Panel title={historia.titular} icon="bolt">
+        <div className="relative z-10 flex flex-col gap-3">
+          {historia.parrafos.map((p, i) => (
+            <p key={i} className="text-sm leading-relaxed" style={{ color: "var(--ink-2)" }}>
+              {p}
+            </p>
+          ))}
+
+          {historia.consejos.length > 0 && (
+            <div className="mt-1 flex flex-col gap-2">
+              <div className="label">Qué haría con esto</div>
+              {historia.consejos.map((c, i) => (
+                <p key={i} className="text-sm leading-relaxed">
+                  · {c}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      </Panel>
+
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+        <Panel title="Ingresos y egresos por día" icon="trend">
+          <SerieTiempo
+            datos={dias.map((d) => ({ etiqueta: d.dia.slice(5), valor: d.ingresos, valor2: d.egresos }))}
+            etiqueta="Ingresos"
+            etiqueta2="Egresos"
+          />
+        </Panel>
+
+        <Panel title="Proyección a 30 días" icon="trend">
+          {proy ? (
+            <div className="relative z-10 flex flex-col gap-2">
+              <Kpi
+                label="Ingresos proyectados"
+                valor={money(proy.total)}
+                hint={`${money(proy.porDia)} por día · confianza ${proy.confianza}`}
+              />
+              <p className="row-s">
+                Es una recta ajustada sobre los {dias.length} días del período, no un
+                pronóstico: no sabe de feriados, campañas nuevas ni quiebres de
+                stock. Sirve para ordenar compras.
+              </p>
+            </div>
+          ) : (
+            <Empty>
+              La proyección aparece con al menos 90 días de ventas cargadas
+              (ahora hay {dias.length} en el período elegido). Con menos, la
+              recta sigue el ruido y da un número que parece un pronóstico sin
+              serlo.
+            </Empty>
+          )}
+        </Panel>
+
+        <Panel title="Por campaña" icon="tag">
+          {campanas.length > 0 ? (
+            <Barras
+              datos={campanas.map((c) => ({
+                etiqueta: c.campana,
+                valor: c.ingreso_atribuido,
+                nota: `${c.usos} ventas · ${money(c.descuento)} resignados · ${
+                  c.descuento > 0 ? (c.ingreso_atribuido / c.descuento).toFixed(1) : "—"
+                } vendidos por sol`,
+              }))}
+              formato={(n) => money(n)}
+            />
+          ) : (
+            <Empty>
+              Ninguna venta del período llevó descuento de campaña. Cuando las
+              haya, acá se ve cuánto se resignó y cuánto se movió con eso.
+            </Empty>
+          )}
+        </Panel>
+
+        <Panel title="Por sede" icon="grip">
+          {sedes.length > 0 ? (
+            <Barras
+              datos={sedes.map((s) => ({
+                etiqueta: s.sede,
+                valor: s.ingresos,
+                nota: `${s.ventas} ventas · ${money(s.utilidad)} de utilidad`,
+              }))}
+              formato={(n) => money(n)}
+            />
+          ) : (
+            <Empty>Sin movimientos en el período.</Empty>
+          )}
+        </Panel>
+
+        <Panel title="Productos que más facturan" icon="box">
+          {productos.length > 0 ? (
+            <Barras
+              datos={productos.map((p) => ({
+                etiqueta: p.producto,
+                valor: p.ingresos,
+                nota: `${p.unidades} unidades`,
+              }))}
+              formato={(n) => money(n)}
+            />
+          ) : (
+            <Empty>Sin ventas con detalle de producto en el período.</Empty>
+          )}
+        </Panel>
+
+        <Panel title="Por vendedor" icon="users">
+          {vendedores.length > 0 ? (
+            <div className="rows">
+              {vendedores.map((v) => (
+                <div key={v.vendedor} className="row">
+                  <div className="row-main">
+                    <div className="row-t">{v.vendedor}</div>
+                    <div className="row-s">
+                      {v.ventas} ventas · ticket {money(v.ticket)}
+                    </div>
+                  </div>
+                  <div className="row-v pos">{money(v.ingresos)}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Empty>Sin ventas en el período.</Empty>
+          )}
+        </Panel>
+      </div>
+
+      {/* La narrativa escrita por el modelo sigue existiendo y se
+          guarda: es la que se manda por correo o se archiva. Lo de
+          arriba se recalcula en cada carga y no queda en ningún lado. */}
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+        <Panel title={`${reports?.length ?? 0} reportes guardados`} icon="file">
           {reports && reports.length > 0 ? (
             <div className="flex flex-col gap-3">
               {reports.map((r) => (
@@ -64,12 +361,18 @@ export default async function ReportsPage(
               ))}
             </div>
           ) : (
-            <Empty>Todavía no generaste ningún reporte.</Empty>
+            <Empty>
+              Todavía no guardaste ningún reporte. El resumen de arriba se
+              recalcula solo; esto es para dejar uno escrito y fechado.
+            </Empty>
           )}
         </Panel>
 
-        <Panel title="Generar reporte nuevo" icon="trend">
-          <form action={generateReport.bind(null, params.id)} className="relative z-10 flex flex-col gap-3">
+        <Panel title="Guardar un reporte" icon="file">
+          <form
+            action={generateReport.bind(null, params.id)}
+            className="relative z-10 flex flex-col gap-3"
+          >
             <Field
               label="Período"
               name="period_type"
@@ -80,9 +383,9 @@ export default async function ReportsPage(
               <Field label="Desde" name="custom_start" type="date" />
               <Field label="Hasta" name="custom_end" type="date" />
             </div>
-            <p className="row-s">"Desde"/"Hasta" solo aplican si elegís Personalizado.</p>
+            <p className="row-s">&quot;Desde&quot;/&quot;Hasta&quot; solo aplican si elegís Personalizado.</p>
             <button type="submit" className="btn-hud btn-hud-primary mt-1">
-              Generar reporte
+              Generar y guardar
             </button>
           </form>
         </Panel>

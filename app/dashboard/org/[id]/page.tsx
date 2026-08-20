@@ -10,36 +10,73 @@ const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "o
 export default async function NucleoPage(
   props: {
     params: Promise<{ id: string }>;
-    searchParams: Promise<{ error?: string }>;
+    searchParams: Promise<{ error?: string; sede?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
   const { supabase, user, org, deniedViews } = await requireOrgView(params.id, "nucleo");
 
-  // Paso 17-18: agregados de transacciones. Volumen chico (negocio real
-  // recién empezando) — se trae todo y se agrega acá en vez de sumar
-  // una RPC/migración solo para esto.
+  // Bloque E: el Núcleo se puede mirar entero o sede por sede. Null es
+  // la vista macro, que es la que se abre por defecto.
+  const sede = searchParams.sede || null;
+
+  const hoy = new Date();
+  const finDeMes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(
+    hoy.getDate()
+  ).padStart(2, "0")}`;
+  const inicioDeMes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-01`;
+
+  // Los agregados salen de la base (migraciones 0048 y 0049). Antes
+  // esta pantalla se traía la tabla de transacciones entera y sumaba
+  // acá: con un trimestre de ventas de dos sedes eso es más de mil
+  // filas en cada carga del inicio, y crece para siempre.
   const [
-    { data: allTx },
-    { data: payments },
+    { data: resumenMes },
+    { data: resumenTotal },
+    { data: porMes },
+    { data: cuentas },
+    { data: monedas },
     { data: inventoryRows },
     { data: members },
     { data: alertas },
+    { data: locations },
   ] = await Promise.all([
+    supabase.rpc("reporte_resumen", {
+      org_id: params.id,
+      p_desde: inicioDeMes,
+      p_hasta: finDeMes,
+      p_location_id: sede,
+    }),
+    supabase.rpc("reporte_resumen", {
+      org_id: params.id,
+      p_desde: "1900-01-01",
+      p_hasta: "2999-12-31",
+      p_location_id: sede,
+    }),
+    supabase.rpc("reporte_por_mes", { org_id: params.id, p_meses: 6, p_location_id: sede }),
+    supabase.rpc("reporte_cuentas", { org_id: params.id, p_location_id: sede }),
+    // Sólo para saber en qué moneda se muestra: alcanza con una
+    // muestra de los movimientos recientes.
     supabase
       .from("transactions")
-      .select("id, type, total, currency, transaction_date")
-      .eq("organization_id", params.id),
-    supabase
-      .from("payments")
-      .select("transaction_id, amount")
-      .eq("organization_id", params.id),
-    supabase
-      .from("inventory")
-      .select("quantity, products(name, cost)")
+      .select("currency")
       .eq("organization_id", params.id)
-      .order("quantity", { ascending: true }),
+      .order("transaction_date", { ascending: false })
+      .limit(200),
+    // El stock también se separa por sede desde el Paso 27, así que
+    // mirar una sede y ver el inventario de las dos sería mentir.
+    (sede
+      ? supabase
+          .from("inventory")
+          .select("quantity, products(name, cost)")
+          .eq("organization_id", params.id)
+          .eq("location_id", sede)
+      : supabase
+          .from("inventory")
+          .select("quantity, products(name, cost)")
+          .eq("organization_id", params.id)
+    ).order("quantity", { ascending: true }),
     supabase
       .from("organization_members")
       .select("id, role, user_id, agent_code, profiles(email, full_name)")
@@ -53,70 +90,42 @@ export default async function NucleoPage(
       .select("id, type, priority, message")
       .eq("organization_id", params.id)
       .is("dismissed_at", null),
+    supabase.from("locations").select("id, name").eq("organization_id", params.id).order("name"),
   ]);
 
-  const tx = (allTx ?? []) as any[];
-  const moneda = monedaComun(tx);
-  const fmt = (n: number) => money(n, moneda);
+  const fila = <T,>(d: T[] | T | null): T | null => (Array.isArray(d) ? (d[0] ?? null) : d);
+  const n = (v: unknown) => Number(v ?? 0);
 
-  const now = new Date();
-  const mesActual = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const porMes = new Map<string, { income: number; expense: number }>();
-  let ingresosMes = 0;
-  let egresosMes = 0;
-  let ingresosTotal = 0;
-  let egresosTotal = 0;
+  const mes = fila(resumenMes) as Record<string, unknown> | null;
+  const total = fila(resumenTotal) as Record<string, unknown> | null;
+  const ctas = fila(cuentas) as Record<string, unknown> | null;
 
-  for (const t of tx) {
-    const total = Number(t.total) || 0;
-    const key = String(t.transaction_date).slice(0, 7);
-    const bucket = porMes.get(key) ?? { income: 0, expense: 0 };
-    if (t.type === "income") {
-      bucket.income += total;
-      ingresosTotal += total;
-      if (key === mesActual) ingresosMes += total;
-    } else {
-      bucket.expense += total;
-      egresosTotal += total;
-      if (key === mesActual) egresosMes += total;
-    }
-    porMes.set(key, bucket);
-  }
+  const moneda = monedaComun((monedas ?? []) as { currency?: string | null }[]);
+  const fmt = (v: number) => money(v, moneda);
 
-  const utilidadMes = ingresosMes - egresosMes;
-  const caja = ingresosTotal - egresosTotal;
-  const hayDatos = tx.length > 0;
+  const ingresosMes = n(mes?.ingresos);
+  const egresosMes = n(mes?.egresos);
+  const utilidadMes = n(mes?.utilidad);
+  const caja = n(total?.utilidad);
+  const hayDatos = n(total?.movimientos) > 0;
 
-  const ultimos6 = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const b = porMes.get(key) ?? { income: 0, expense: 0 };
-    return { label: MESES[d.getMonth()], income: b.income, expense: b.expense };
-  });
+  const ultimos6 = ((porMes ?? []) as { mes: string; ingresos: string; egresos: string }[]).map(
+    (m) => ({
+      // `mes` viene como YYYY-MM-01; el mes se saca de la cadena y no
+      // con `new Date`, que interpreta UTC y en Perú devuelve el mes
+      // anterior para todos los días 1.
+      label: MESES[Number(m.mes.slice(5, 7)) - 1],
+      income: Number(m.ingresos),
+      expense: Number(m.egresos),
+    })
+  );
 
-  // Cuentas por cobrar/pagar: saldo sin cubrir (total menos lo pagado).
-  const pagadoPorTx = new Map<string, number>();
-  for (const p of payments ?? []) {
-    pagadoPorTx.set(
-      p.transaction_id,
-      (pagadoPorTx.get(p.transaction_id) ?? 0) + (Number(p.amount) || 0)
-    );
-  }
-  let porCobrar = 0;
-  let porPagar = 0;
-  let nCobrar = 0;
-  let nPagar = 0;
-  for (const t of tx) {
-    const saldo = (Number(t.total) || 0) - (pagadoPorTx.get(t.id) ?? 0);
-    if (saldo <= 0.01) continue;
-    if (t.type === "income") {
-      porCobrar += saldo;
-      nCobrar += 1;
-    } else {
-      porPagar += saldo;
-      nPagar += 1;
-    }
-  }
+  const sedes = (locations ?? []) as { id: string; name: string }[];
+
+  const porCobrar = n(ctas?.por_cobrar);
+  const nCobrar = n(ctas?.n_cobrar);
+  const porPagar = n(ctas?.por_pagar);
+  const nPagar = n(ctas?.n_pagar);
 
   // Inventario: unidades y valor a costo. Lo que está por debajo del
   // mínimo ya no se calcula acá — desde la migración 0041 existe
@@ -348,8 +357,40 @@ export default async function NucleoPage(
       {/* Núcleo y Consola muestran los mismos hechos con distinto grano:
           acá el cuánto, allá el quién y qué hacer. La regla ya estaba en
           el diseño; sin enunciarla, las dos pantallas parecían repetidas. */}
-      <PageHead title="NÚCLEO" description="Cómo viene tu negocio, en números." />
+      <PageHead
+        title="NÚCLEO"
+        description={
+          sede
+            ? `Cómo viene ${sedes.find((l) => l.id === sede)?.name ?? "esta sede"}, en números.`
+            : "Cómo viene tu negocio, en números."
+        }
+      />
       <ErrorBanner message={searchParams.error} />
+
+      {/* Bloque E: el mismo tablero, macro o por sede. Es un form GET
+          para que la sede elegida quede en la URL — así el tablero de
+          una sede se puede compartir o dejar fijo en una pestaña. */}
+      {sedes.length > 0 && (
+        <form method="get" className="mb-4 flex flex-wrap items-end gap-3 relative z-10">
+          <div className="flex flex-col gap-1.5">
+            <label className="label" htmlFor="f-sede">
+              Ver
+            </label>
+            <select id="f-sede" name="sede" defaultValue={sede ?? ""}>
+              <option value="">Todo el negocio</option>
+              {sedes.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className="btn-hud">
+            Aplicar
+          </button>
+        </form>
+      )}
+
       <Board items={widgets} storageKey={`nucleo.board.${params.id}`} />
     </OrgShell>
   );

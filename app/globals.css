@@ -28,6 +28,15 @@
   --ink-2: rgba(255, 246, 224, 0.62); /* 7,3:1  */
   --ink-3: rgba(255, 246, 224, 0.56); /* 6,1:1  */
 
+  /* Utilidad positiva. Estaba usándose como `var(--profit)` en los
+     KPIs del Núcleo sin estar declarada en ningún lado: un custom
+     property inexistente deja la declaración inválida y el color
+     terminaba heredado, así que la utilidad se veía igual que
+     cualquier otra cifra. Ámbar no servía —es el color de todo— y el
+     rojo ya es --spark, así que va un verde apagado que da 7:1 sobre
+     el fondo y no compite con el ámbar. */
+  --profit: #4ade80;
+
   /* Movimiento — personalidad "Energetic".
      Ningún gesto de UI pasa de 300ms; lo lento es sólo el ambiente. */
   --t-tick: 70ms;

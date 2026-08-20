@@ -80,3 +80,30 @@ export function resolvePeriodRange(
     label: LABELS[type],
   };
 }
+
+/**
+ * Resuelve el período que viene en la URL, tolerando lo que llegue.
+ *
+ * Un `resolvePeriodRange("custom")` sin fechas tira una excepción — y
+ * la URL la escribe cualquiera, así que acá "custom sin fechas" no es
+ * un error sino el período por defecto. Un reporte no debe romperse
+ * porque alguien borró un parámetro de la barra de direcciones.
+ */
+export function rangoDesdeParams(
+  periodo?: string,
+  desde?: string,
+  hasta?: string,
+  porDefecto: PeriodType = "monthly"
+): PeriodRange {
+  const tipo = (periodo ?? porDefecto) as PeriodType;
+
+  if (tipo === "custom") {
+    if (desde && hasta && desde <= hasta) {
+      return resolvePeriodRange("custom", desde, hasta);
+    }
+    return resolvePeriodRange(porDefecto);
+  }
+
+  if (!LABELS[tipo]) return resolvePeriodRange(porDefecto);
+  return resolvePeriodRange(tipo);
+}
