@@ -18,7 +18,7 @@ export default async function ProductDetailPage(
 
   const { data: product } = await supabase
     .from("products")
-    .select("id, name, sku, price, cost")
+    .select("id, name, sku, price, cost, min_stock")
     .eq("id", params.productId)
     .single();
 
@@ -43,6 +43,15 @@ export default async function ProductDetailPage(
               <Field label="Precio" name="price" type="number" step="0.01" defaultValue={product.price} />
               <Field label="Costo" name="cost" type="number" step="0.01" defaultValue={product.cost} />
             </div>
+            <Field
+              label="Stock mínimo"
+              name="min_stock"
+              type="number"
+              step="0.01"
+              defaultValue={product.min_stock}
+              placeholder="Sin alerta"
+              hint="Te avisa cuando queden estas unidades o menos. Vacío = no avisar."
+            />
             <button type="submit" className="btn-hud btn-hud-primary mt-1">Guardar cambios</button>
           </form>
 

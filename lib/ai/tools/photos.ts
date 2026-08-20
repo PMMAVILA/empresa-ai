@@ -44,7 +44,7 @@ export const findPhotos: AgentTool<z.infer<typeof findPhotosSchema>> = {
     const ids = matches.map((m: { photo_id: string }) => m.photo_id);
     const { data: photos, error } = await context.supabase
       .from("photos")
-      .select("id, description")
+      .select("id, description, file_path")
       .in("id", ids);
 
     if (error) return { success: false, error: error.message };

@@ -36,3 +36,27 @@ export async function savePreferences(orgId: string, formData: FormData) {
   revalidatePath(`/dashboard/org/${orgId}/preferences`);
   redirect(`/dashboard/org/${orgId}/preferences`);
 }
+
+/**
+ * Desvincular Telegram desde Preferencias.
+ *
+ * Hace lo mismo que `disconnectTelegram` de /dashboard/integrations —
+ * y a propósito no la reusa: aquella se pasa directo como
+ * `action={disconnectTelegram}`, así que su primer argumento ya es el
+ * FormData y no le entra a dónde volver. Antes que cambiarle la firma
+ * a una acción que ya funciona, van estas cuatro líneas que revalidan
+ * la pantalla correcta.
+ */
+export async function disconnectTelegramDeOrg(orgId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims;
+
+  if (!user) {
+    redirect("/auth/login");
+  }
+
+  await supabase.from("telegram_connections").delete().eq("user_id", user.sub);
+
+  revalidatePath(`/dashboard/org/${orgId}/preferences`);
+}

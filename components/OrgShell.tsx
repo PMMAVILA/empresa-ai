@@ -2,6 +2,9 @@ import Link from "next/link";
 import Ambient from "./Ambient";
 import { Icon, IconSprite, type IconName } from "./Icon";
 import MoreNav, { type MoreNavGroup } from "./MoreNav";
+import OrgSwitcher from "./OrgSwitcher";
+import AccountMenu from "./AccountMenu";
+import { createClient } from "@/lib/supabase/server";
 
 export type OrgSection =
   | "nucleo"
@@ -10,6 +13,7 @@ export type OrgSection =
   | "suppliers"
   | "products"
   | "transactions"
+  | "campaigns"
   | "inventory"
   | "documents"
   | "photos"
@@ -24,7 +28,7 @@ export type OrgSection =
 type NavItem = { key: OrgSection; icon: IconName; label: string; path: string };
 
 /**
- * Los dieciséis destinos, agrupados por para qué se entra a cada uno.
+ * Los diecisiete destinos, agrupados por para qué se entra a cada uno.
  *
  * La lista era plana y creció de nueve a dieciséis: dejó de ser una
  * lista y pasó a ser un menú, y un menú necesita grupos. Con dieciséis
@@ -44,6 +48,7 @@ const GRUPOS: { label: string; items: NavItem[] }[] = [
     label: "Operación",
     items: [
       { key: "transactions", icon: "flow", label: "Transacciones", path: "/transactions" },
+      { key: "campaigns", icon: "tag", label: "Campañas", path: "/campaigns" },
       { key: "customers", icon: "users", label: "Clientes", path: "/customers" },
       { key: "suppliers", icon: "truck", label: "Proveedores", path: "/suppliers" },
       { key: "products", icon: "box", label: "Productos", path: "/products" },
@@ -99,7 +104,7 @@ const FIJOS_MOVIL: OrgSection[] = ["nucleo", "consola", "transactions", "custome
  * globos de ayuda y un icono mudo es un icono que nadie toca— más un
  * botón "Más" con todo el resto.
  */
-export default function OrgShell({
+export default async function OrgShell({
   orgId,
   orgName,
   section,
@@ -116,7 +121,22 @@ export default function OrgShell({
   deniedViews?: string[];
   children: React.ReactNode;
 }) {
-  const initials = (email ?? "?").slice(0, 2).toUpperCase();
+  // Los dos menús de la barra superior necesitan datos de nivel de
+  // cuenta, no de esta organización. Se traen acá y no en cada página
+  // porque OrgShell lo usan las dieciséis.
+  const supabase = await createClient();
+  const [{ data: membresias }, { data: esControlMaestro }] = await Promise.all([
+    supabase.from("organization_members").select("organizations(id, name)"),
+    supabase.rpc("am_i_platform_admin"),
+  ]);
+
+  // Una organización archivada conserva la fila de membresía pero el
+  // join da null (la policy de organizations exige deleted_at is
+  // null) — mismo filtro que /dashboard.
+  const orgs = (membresias ?? [])
+    .map((m: any) => m.organizations)
+    .filter(Boolean) as { id: string; name: string }[];
+
   const permitido = (key: OrgSection) =>
     key === "nucleo" || !deniedViews?.includes(key);
 
@@ -229,23 +249,9 @@ export default function OrgShell({
             >
               <Icon name="back" size={14} />
             </Link>
-            <div className="pill min-w-0">
-              <span className="org-dot" />
-              <span className="truncate font-semibold">{orgName}</span>
-            </div>
+            <OrgSwitcher orgId={orgId} orgName={orgName} orgs={orgs} />
             <div className="flex-1" />
-            <div
-              className="flex h-11 w-11 flex-none items-center justify-center rounded-xl border text-xs font-bold"
-              style={{
-                background: "linear-gradient(135deg,var(--ghost),#12283D)",
-                borderColor: "rgba(111,168,220,.35)",
-                color: "#CFE6FA",
-                fontFamily: "var(--font-display)",
-              }}
-              title={email}
-            >
-              {initials}
-            </div>
+            <AccountMenu email={email} esControlMaestro={!!esControlMaestro} />
           </header>
 
           <main className="px-4 pb-32 pt-6 md:px-6 md:pb-12">{children}</main>
