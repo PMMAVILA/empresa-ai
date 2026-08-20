@@ -120,6 +120,14 @@ export default function NewTransactionForm({
             <input type="checkbox" name="con_igv" value="1" defaultChecked />
             Los precios ya incluyen IGV (18%)
           </label>
+          {/* Bloque B: las campañas abiertas se aplican solas; acá se
+              dicta el código de las que lo exigen (el del encargado de
+              la tienda o el que trajo el cliente). */}
+          <input
+            name="campaign_code"
+            placeholder="Código de campaña (opcional)"
+            className="border rounded px-2 py-1 text-sm uppercase"
+          />
         </div>
       )}
 

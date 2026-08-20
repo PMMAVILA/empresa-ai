@@ -110,6 +110,12 @@ export const ICONS = {
     </>
   ),
   back: <path d="m15 18-6-6 6-6" />,
+  tag: (
+    <>
+      <path d="M20.6 13.4 12 22l-9-9V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" />
+      <circle cx="7.5" cy="7.5" r="1.2" />
+    </>
+  ),
   cog: (
     <>
       <circle cx="12" cy="12" r="3" />
