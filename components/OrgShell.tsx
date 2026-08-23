@@ -127,8 +127,26 @@ export default async function OrgShell({
   // cuenta, no de esta organización. Se traen acá y no en cada página
   // porque OrgShell lo usan las dieciséis.
   const supabase = await createClient();
+  const { data: sesion } = await supabase.auth.getClaims();
+  const userId = sesion?.claims?.sub as string | undefined;
+
   const [{ data: membresias }, { data: esControlMaestro }] = await Promise.all([
-    supabase.from("organization_members").select("organizations(id, name)"),
+    // Bug real reportado por el usuario: el selector de organizaciones
+    // mostraba cada negocio repetido tantas veces como miembros
+    // tuviera. Faltaba este `.eq("user_id")`.
+    //
+    // La policy de lectura de organization_members es
+    // `private.is_org_member(organization_id)`: deja ver a TODOS los
+    // miembros de las organizaciones a las que uno pertenece, que es
+    // lo que necesita la pantalla de Equipo. Sin filtrar por usuario,
+    // esta consulta traía una fila por cada miembro de cada
+    // organización, y el join a organizations repetía el nombre en
+    // cada una. Con dos personas por negocio se veía como un detalle
+    // raro; con ocho, la lista era ilegible.
+    supabase
+      .from("organization_members")
+      .select("organizations(id, name)")
+      .eq("user_id", userId ?? ""),
     supabase.rpc("am_i_platform_admin"),
   ]);
 
