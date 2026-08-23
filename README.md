@@ -1576,6 +1576,24 @@ entorno dejó de responder a mitad de la verificación); poner una
 excepción sobre el owner de la organización, rechazado por la RPC
 como se esperaba. `tsc`/`npm run build` limpios.
 
+**Bug real de fondo, reportado por el usuario al crear cuentas piloto
+de prueba en Amaranta Perfumería** (migración `0045_agent_code_persistent_counter.sql`):
+el trigger original calculaba el próximo número con `max(agent_code
+EXISTENTE) + 1` — si se borraba la fila con el número más alto
+(persona que se va, cuenta eliminada), el siguiente alta recalculaba
+sobre lo que quedaba vivo y **podía repetir un código ya usado por
+otra persona real**. Un código compartido afuera (WhatsApp/Telegram,
+insignia física) pasaría a referirse ambiguamente a dos personas
+distintas con el tiempo — pérdida real de trazabilidad, no cosmético.
+Arreglado con un contador propio (`private.agent_code_counters`, uno
+por organización+sede) que solo avanza, nunca vuelve a leer las filas
+vivas de `organization_members`; sembrado con el mayor número visto
+tanto en las filas actuales como en `audit_logs` (cubre códigos de
+gente que ya se fue, no solo lo que queda hoy). Verificado en vivo
+reproduciendo el escenario exacto: se borró el código con el número
+más alto de una sede (`M-002`) y se volvió a sumar a la misma
+persona — salió `M-003`, no repitió `M-002`.
+
 **Bug real reportado por el usuario, encontrado recién con datos de
 verdad**: "Error al eliminar organizaciones — violates foreign key
 constraint locations_organization_id_fkey". `hard_delete_organization`
