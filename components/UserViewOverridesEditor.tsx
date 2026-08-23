@@ -9,6 +9,7 @@ const VIEWS: { key: Exclude<OrgSection, "nucleo">; label: string }[] = [
   { key: "transactions", label: "Transacciones" },
   { key: "campaigns", label: "Campañas" },
   { key: "inventory", label: "Inventario" },
+  { key: "bitacoras", label: "Bitácoras" },
   { key: "documents", label: "Documentos" },
   { key: "photos", label: "Fotos" },
   { key: "audit", label: "Auditoría" },

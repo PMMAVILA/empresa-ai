@@ -232,3 +232,42 @@ export function nombreDeArchivo(
     ? `${base}_${ctx.desde}_a_${ctx.hasta}.xlsx`
     : `${base}_${new Date().toISOString().slice(0, 10)}.xlsx`;
 }
+
+/* ══ Bitácoras ═══════════════════════════════════════════════════
+ *
+ * Las bitácoras las define el cliente, así que sus reportes no pueden
+ * estar en el array de arriba: se arman en tiempo de ejecución con sus
+ * campos. Se representan con el slug `bitacora:<uuid>` para que entren
+ * por el mismo camino que los demás — la pantalla y el exportador no
+ * necesitan saber que existen dos clases de reporte.
+ */
+
+export const PREFIJO_BITACORA = "bitacora:";
+
+export function idDeBitacora(slug?: string | null): string | null {
+  if (!slug || !slug.startsWith(PREFIJO_BITACORA)) return null;
+  const id = slug.slice(PREFIJO_BITACORA.length);
+  // Se valida acá y no río abajo: este valor llega de la URL y termina
+  // como argumento de una función de la base.
+  return /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+
+/** Arma la definición de reporte de una bitácora a partir de sus
+ *  campos. Devuelve la misma forma que las entradas fijas, así que la
+ *  tabla, el Excel y el nombre del archivo salen del mismo código. */
+export function definicionDeBitacora(
+  bitacora: { id: string; name: string; description?: string | null; usa_sujetos: boolean },
+  columnas: Columna[]
+): DefinicionReporte {
+  return {
+    slug: `${PREFIJO_BITACORA}${bitacora.id}`,
+    label: bitacora.name,
+    descripcion:
+      bitacora.description ??
+      "Registros cargados en esta bitácora, con todos sus campos.",
+    rpc: "bitacora_registros_tabla",
+    usaPeriodo: true,
+    usaSede: false,
+    columnas,
+  };
+}

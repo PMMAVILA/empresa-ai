@@ -14,6 +14,7 @@ export type OrgSection =
   | "products"
   | "transactions"
   | "campaigns"
+  | "bitacoras"
   | "inventory"
   | "documents"
   | "photos"
@@ -28,7 +29,7 @@ export type OrgSection =
 type NavItem = { key: OrgSection; icon: IconName; label: string; path: string };
 
 /**
- * Los diecisiete destinos, agrupados por para qué se entra a cada uno.
+ * Los dieciocho destinos, agrupados por para qué se entra a cada uno.
  *
  * La lista era plana y creció de nueve a dieciséis: dejó de ser una
  * lista y pasó a ser un menú, y un menú necesita grupos. Con dieciséis
@@ -53,6 +54,7 @@ const GRUPOS: { label: string; items: NavItem[] }[] = [
       { key: "suppliers", icon: "truck", label: "Proveedores", path: "/suppliers" },
       { key: "products", icon: "box", label: "Productos", path: "/products" },
       { key: "inventory", icon: "layers", label: "Inventario", path: "/inventory" },
+      { key: "bitacoras", icon: "clipboard", label: "Bitácoras", path: "/bitacoras" },
       { key: "documents", icon: "file", label: "Documentos", path: "/documents" },
       { key: "photos", icon: "image", label: "Fotos", path: "/photos" },
     ],

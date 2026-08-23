@@ -19,8 +19,12 @@ import {
   buscarReporte,
   argumentosDe,
   nombreDeArchivo,
+  idDeBitacora,
+  definicionDeBitacora,
   type TipoColumna,
+  type DefinicionReporte,
 } from "@/lib/reports/catalogo";
+import { columnasDeBitacora, type Campo } from "@/lib/bitacoras/modelo";
 
 /** Formato de celda de Excel por tipo de columna. */
 const FORMATO: Partial<Record<TipoColumna, string>> = {
@@ -42,12 +46,42 @@ export async function GET(
   const { id: orgId } = await props.params;
   const q = request.nextUrl.searchParams;
 
-  const def = buscarReporte(q.get("r"));
+  const supabase = await createClient();
+
+  // Una bitácora es un reporte más, sólo que sus columnas no se saben
+  // hasta leer sus campos. Se arma la misma definición que las fijas y
+  // el resto de la función no distingue.
+  const bitacoraId = idDeBitacora(q.get("r"));
+  let def: DefinicionReporte | null;
+
+  if (bitacoraId) {
+    const [{ data: bitacora }, { data: campos }] = await Promise.all([
+      supabase
+        .from("bitacoras")
+        .select("id, name, description, usa_sujetos")
+        .eq("id", bitacoraId)
+        .eq("organization_id", orgId)
+        .maybeSingle(),
+      supabase
+        .from("bitacora_campos")
+        .select("clave, label, tipo, rol, unidad, orden, activo")
+        .eq("bitacora_id", bitacoraId)
+        .order("orden"),
+    ]);
+
+    def = bitacora
+      ? definicionDeBitacora(
+          bitacora,
+          columnasDeBitacora((campos ?? []) as Campo[], bitacora.usa_sujetos)
+        )
+      : null;
+  } else {
+    def = buscarReporte(q.get("r"));
+  }
+
   if (!def) {
     return NextResponse.json({ error: "Reporte desconocido" }, { status: 404 });
   }
-
-  const supabase = await createClient();
 
   // La sesión se verifica igual que en cualquier pantalla. Después,
   // las RLS de las funciones hacen el resto: si esta persona no es
@@ -68,14 +102,27 @@ export async function GET(
 
   const { data, error } = await supabase.rpc(
     def.rpc,
-    argumentosDe(def, { orgId, desde: rango.start, hasta: rango.end, sede })
+    bitacoraId
+      ? {
+          p_bitacora_id: bitacoraId,
+          p_desde: rango.start,
+          p_hasta: rango.end,
+          p_sujeto_id: q.get("sujeto") || null,
+        }
+      : argumentosDe(def, { orgId, desde: rango.start, hasta: rango.end, sede })
   );
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  const filas = (data ?? []) as Record<string, unknown>[];
+  // Los registros de una bitácora traen sus valores dentro de `datos`;
+  // se aplanan para que cada campo sea una columna de la planilla.
+  const filas = ((data ?? []) as Record<string, unknown>[]).map((f) =>
+    bitacoraId && f.datos && typeof f.datos === "object"
+      ? { ...f, ...(f.datos as Record<string, unknown>) }
+      : f
+  );
 
   const libro = new ExcelJS.Workbook();
   libro.creator = "Empresa AI";
