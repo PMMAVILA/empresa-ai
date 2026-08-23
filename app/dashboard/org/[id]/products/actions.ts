@@ -11,6 +11,7 @@ export async function createProduct(orgId: string, formData: FormData) {
   const name = formData.get("name") as string;
   const price = formData.get("price") as string;
   const cost = formData.get("cost") as string;
+  const minStock = formData.get("min_stock") as string;
 
   // Mismo chequeo que ya usa lib/ai/tools/products.ts para el
   // agente — acá faltaba en el formulario humano.
@@ -34,6 +35,9 @@ export async function createProduct(orgId: string, formData: FormData) {
     sku: (formData.get("sku") as string) || null,
     price: price ? Number(price) : null,
     cost: cost ? Number(cost) : null,
+    // Vacío = este producto no alerta por stock (ver migración 0041a):
+    // sin un número no hay forma de saber qué es "poco" para él.
+    min_stock: minStock ? Number(minStock) : null,
   });
 
   if (error) {
@@ -51,6 +55,7 @@ export async function updateProduct(orgId: string, id: string, formData: FormDat
 
   const price = formData.get("price") as string;
   const cost = formData.get("cost") as string;
+  const minStock = formData.get("min_stock") as string;
 
   const { error } = await supabase
     .from("products")
@@ -59,6 +64,7 @@ export async function updateProduct(orgId: string, id: string, formData: FormDat
       sku: (formData.get("sku") as string) || null,
       price: price ? Number(price) : null,
       cost: cost ? Number(cost) : null,
+      min_stock: minStock ? Number(minStock) : null,
     })
     .eq("id", id);
 

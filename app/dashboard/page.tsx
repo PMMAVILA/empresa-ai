@@ -153,36 +153,12 @@ export default async function DashboardPage() {
           </details>
         </section>
 
-        <Link
-          href="/dashboard/integrations"
-          className="btn-hud w-full no-underline"
-        >
-          <Icon name="bolt" size={15} />
-          Cuentas conectadas (Gmail / Calendar)
-        </Link>
-
-        <Link
-          href="/dashboard/community"
-          className="btn-hud w-full no-underline"
-        >
-          <Icon name="users" size={15} />
-          Comunidad empresarial
-        </Link>
-
-        {isPlatformAdmin && (
-          // Exclusivo del control maestro de la plataforma — antes solo
-          // se llegaba a /admin tecleando la URL a mano. Mismo criterio
-          // de gate que showAiOnboarding: la RPC am_i_platform_admin ya
-          // resuelta arriba.
-          <Link
-            href="/admin"
-            className="btn-hud w-full no-underline"
-            style={{ borderColor: "rgba(255,176,32,.35)", color: "var(--amber)" }}
-          >
-            <Icon name="core" size={15} />
-            Control maestro
-          </Link>
-        )}
+        {/* Los tres accesos que vivían acá —Cuentas conectadas,
+            Comunidad y Control maestro— se sacaron: esta pantalla es
+            "elegí un negocio", y todo lo demás ya está adentro. Las
+            cuentas conectadas son una pestaña de Configuración de cada
+            organización; el control maestro se alcanza desde el menú
+            de la cuenta, que es donde vive lo de nivel de plataforma. */}
       </main>
     </>
   );

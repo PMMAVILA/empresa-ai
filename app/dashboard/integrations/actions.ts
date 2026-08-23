@@ -79,8 +79,24 @@ export async function generateTelegramLink(formData: FormData) {
   }
 
   const orgId = (formData.get("organization_id") as string) || "";
+
+  // A dónde volver con el código. Existe porque el panel de Telegram
+  // también se muestra dentro de Preferencias de una organización
+  // (donde el contexto ya está dado y no hace falta elegirla): sin
+  // esto, conectar desde ahí te sacaba a la pantalla de nivel de
+  // cuenta. Nada del flujo de Telegram cambia — sigue siendo el mismo
+  // código de un solo uso y el mismo deep-link.
+  //
+  // Se acepta sólo una ruta interna: `redirect_to` llega en el
+  // formulario, así que una página cualquiera podría postear acá con
+  // un destino externo y usar esto como redirección abierta. Un "//"
+  // al principio también sale del sitio (es una URL protocol-relative).
+  const pedido = (formData.get("redirect_to") as string) || "";
+  const volverA =
+    pedido.startsWith("/") && !pedido.startsWith("//") ? pedido : "/dashboard/integrations";
+
   if (!orgId) {
-    redirect("/dashboard/integrations?error=" + encodeURIComponent("Elegí una organización"));
+    redirect(volverA + "?error=" + encodeURIComponent("Elegí una organización"));
   }
 
   const { data: linkCode, error } = await supabase
@@ -90,10 +106,10 @@ export async function generateTelegramLink(formData: FormData) {
     .single();
 
   if (error) {
-    redirect("/dashboard/integrations?error=" + encodeURIComponent(error.message));
+    redirect(volverA + "?error=" + encodeURIComponent(error.message));
   }
 
-  redirect(`/dashboard/integrations?telegram_code=${linkCode!.code}`);
+  redirect(`${volverA}?telegram_code=${linkCode!.code}`);
 }
 
 export async function disconnectTelegram() {

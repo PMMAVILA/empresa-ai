@@ -16,8 +16,12 @@ const CAPACIDADES: { icon: IconName; titulo: string; texto: string }[] = [
   {
     icon: "mic",
     titulo: "Cargá una venta hablando",
+    // Decía "y el stock actualizado", que es falso: el RPC
+    // create_transaction no toca `inventory` — ventas e inventario
+    // están desacoplados a propósito. El inventario se mueve con
+    // record_inventory_movement, que es otra herramienta.
     texto:
-      "Decile «vendí dos frascos a 90 soles cada uno» y queda registrado, con el cliente y el stock actualizado. Sin planillas ni formularios.",
+      "Decile «vendí dos frascos a 90 soles cada uno» y queda registrado, con el cliente y el total calculado. Sin planillas ni formularios.",
   },
   {
     icon: "trend",
