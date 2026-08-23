@@ -1000,6 +1000,50 @@ body {
   /* Pestañas de configuración. Scrollean en horizontal en pantallas
      chicas en vez de apilarse: cinco pestañas apiladas ocupan más alto
      que el contenido que encabezan. */
+  /* Tablas de reporte. El scroll horizontal es del contenedor y no del
+     body: el detalle de ventas tiene dieciséis columnas y ninguna
+     pantalla las muestra todas, pero eso no puede hacer que la página
+     entera se corra de costado. */
+  .tabla-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .tabla th,
+  .tabla td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tabla th {
+    position: sticky;
+    top: 0;
+    background: var(--panel);
+    color: var(--amber);
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-weight: 600;
+    z-index: 1;
+  }
+  .tabla td {
+    color: var(--ink-2);
+  }
+  /* Rayado suave: con quince columnas la vista se pierde de fila. */
+  .tabla tbody tr:nth-child(even) td {
+    background: rgba(255, 246, 224, 0.02);
+  }
+  .tabla tbody tr:hover td {
+    background: var(--glass);
+    color: var(--nucleus);
+  }
+
   .tabs {
     display: flex;
     gap: 4px;
