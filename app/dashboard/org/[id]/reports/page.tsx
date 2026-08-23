@@ -74,11 +74,22 @@ export default async function ReportsPage(props: {
   const elegido = buscarReporte(searchParams.r);
   const esResumen = !elegido && searchParams.r !== "guardados";
 
-  const { data: locations } = await supabase
-    .from("locations")
-    .select("id, name")
-    .eq("organization_id", params.id)
-    .order("name");
+  const [{ data: locations }, { data: bitacoras }] = await Promise.all([
+    supabase
+      .from("locations")
+      .select("id, name")
+      .eq("organization_id", params.id)
+      .order("name"),
+    // Las bitácoras aportan sus propios reportes. Se listan acá pero
+    // se miran en su propia pantalla, que además tiene el formulario
+    // de carga y la curva: mostrar sólo la tabla sería la mitad.
+    supabase
+      .from("bitacoras")
+      .select("id, name, description")
+      .eq("organization_id", params.id)
+      .eq("activa", true)
+      .order("name"),
+  ]);
 
   /** La misma query string, cambiando qué reporte se mira. */
   const conReporte = (slug: string) => {
@@ -97,6 +108,14 @@ export default async function ReportsPage(props: {
     ...REPORTES.map((r) => ({ slug: r.slug, label: r.label, descripcion: r.descripcion })),
     { slug: "guardados", label: "Reportes guardados", descripcion: "Los que se escribieron y archivaron con fecha." },
   ];
+
+  const deBitacoras = ((bitacoras ?? []) as { id: string; name: string; description: string | null }[]).map(
+    (b) => ({
+      href: `/dashboard/org/${params.id}/bitacoras/${b.id}`,
+      label: b.name,
+      descripcion: b.description ?? "Bitácora del negocio: registros, curva y Excel.",
+    })
+  );
 
   const activo = esResumen ? "" : (elegido?.slug ?? "guardados");
 
@@ -121,6 +140,20 @@ export default async function ReportsPage(props: {
             </div>
           </Link>
         ))}
+
+        {deBitacoras.length > 0 && (
+          <>
+            <p className="label mt-2">Bitácoras</p>
+            {deBitacoras.map((b) => (
+              <Link key={b.href} href={b.href} className="row no-underline">
+                <div className="row-main">
+                  <div className="row-t">{b.label}</div>
+                  <div className="row-s">{b.descripcion}</div>
+                </div>
+              </Link>
+            ))}
+          </>
+        )}
       </div>
     </Panel>
   );

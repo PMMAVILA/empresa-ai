@@ -15,6 +15,7 @@ import { recordPayment } from "./payments";
 import { setPreference } from "./preferences";
 import { createCommunityPost, findCommunityPosts, replyToCommunityPost } from "./community";
 import { createLocation, findLocations } from "./locations";
+import { crearBitacora, anotarEnBitacora, consultarBitacora } from "./bitacoras";
 
 export * from "./types";
 
@@ -49,6 +50,9 @@ export const tools: AgentTool[] = [
   replyToCommunityPost,
   createLocation,
   findLocations,
+  crearBitacora,
+  anotarEnBitacora,
+  consultarBitacora,
 ];
 
 export function getTool(name: string): AgentTool | undefined {
