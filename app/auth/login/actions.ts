@@ -33,13 +33,27 @@ export async function login(formData: FormData) {
 async function destinoDeEntrada(
   supabase: Awaited<ReturnType<typeof createClient>>
 ): Promise<string> {
+  const { data: sesion } = await supabase.auth.getClaims();
+  const userId = sesion?.claims?.sub as string | undefined;
+  if (!userId) return "/dashboard";
+
+  // El `.eq("user_id")` no es opcional acá, y su ausencia no se veía:
+  // la policy de lectura deja ver a todos los miembros de las
+  // organizaciones propias, así que sin filtrar volvía una fila por
+  // cada compañero de trabajo. Como abajo se decide por `ids.length
+  // === 1`, alguien con un solo negocio pero con un empleado cargado
+  // caía igual en la lista — que es exactamente el peaje que esta
+  // función existe para evitar.
   const { data: membresias } = await supabase
     .from("organization_members")
-    .select("organizations(id)");
+    .select("organizations(id)")
+    .eq("user_id", userId);
 
-  const ids = (membresias ?? [])
-    .map((m: any) => m.organizations?.id)
-    .filter(Boolean) as string[];
+  const ids = [
+    ...new Set(
+      (membresias ?? []).map((m: any) => m.organizations?.id).filter(Boolean) as string[]
+    ),
+  ];
 
   if (ids.length === 0) return "/dashboard";
 
