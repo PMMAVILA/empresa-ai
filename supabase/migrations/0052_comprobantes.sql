@@ -194,3 +194,9 @@ alter table public.organizations
   -- proveedor usa esta organización y con qué RUC está dado de alta.
   add column if not exists emisor_proveedor text
     check (emisor_proveedor is null or emisor_proveedor in ('nubefact', 'ninguno'));
+
+-- Nota sobre el envío: no hay tabla de cola ni cron.
+-- Un comprobante que quedó "pendiente" se reintenta desde su pantalla.
+-- Automatizarlo tiene sentido recién cuando haya volumen; por ahora un
+-- reintento automático escondido sería peor, porque nadie se enteraría
+-- de que SUNAT viene rechazando todo.

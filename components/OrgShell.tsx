@@ -13,6 +13,7 @@ export type OrgSection =
   | "suppliers"
   | "products"
   | "transactions"
+  | "ventas"
   | "campaigns"
   | "bitacoras"
   | "inventory"
@@ -29,7 +30,7 @@ export type OrgSection =
 type NavItem = { key: OrgSection; icon: IconName; label: string; path: string };
 
 /**
- * Los dieciocho destinos, agrupados por para qué se entra a cada uno.
+ * Los diecinueve destinos, agrupados por para qué se entra a cada uno.
  *
  * La lista era plana y creció de nueve a dieciséis: dejó de ser una
  * lista y pasó a ser un menú, y un menú necesita grupos. Con dieciséis
@@ -48,8 +49,9 @@ const GRUPOS: { label: string; items: NavItem[] }[] = [
   {
     label: "Operación",
     items: [
+      { key: "ventas", icon: "tag", label: "Ventas", path: "/ventas" },
       { key: "transactions", icon: "flow", label: "Transacciones", path: "/transactions" },
-      { key: "campaigns", icon: "tag", label: "Campañas", path: "/campaigns" },
+      { key: "campaigns", icon: "bolt", label: "Campañas", path: "/campaigns" },
       { key: "customers", icon: "users", label: "Clientes", path: "/customers" },
       { key: "suppliers", icon: "truck", label: "Proveedores", path: "/suppliers" },
       { key: "products", icon: "box", label: "Productos", path: "/products" },
@@ -95,7 +97,7 @@ const NAV: NavItem[] = GRUPOS.flatMap((g) => g.items);
  * Los cuatro que se usan a diario y quedan fijos en la barra inferior.
  * El quinto lugar es "Más", que abre el resto (ver MoreNav).
  */
-const FIJOS_MOVIL: OrgSection[] = ["nucleo", "consola", "transactions", "customers"];
+const FIJOS_MOVIL: OrgSection[] = ["nucleo", "consola", "ventas", "customers"];
 
 /**
  * Cromo compartido de las pantallas de una organización: riel de

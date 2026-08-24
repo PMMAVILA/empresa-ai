@@ -1,12 +1,13 @@
 import type { OrgSection } from "./OrgShell";
 
-// Mismas 18 vistas de OrgShell, sin "nucleo" — nunca se puede
+// Mismas 19 vistas de OrgShell, sin "nucleo" — nunca se puede
 // restringir (es el destino del redirect cuando algo sí lo está).
 const VIEWS: { key: Exclude<OrgSection, "nucleo">; label: string }[] = [
   { key: "consola", label: "Consola" },
   { key: "customers", label: "Clientes" },
   { key: "suppliers", label: "Proveedores" },
   { key: "products", label: "Productos" },
+  { key: "ventas", label: "Ventas" },
   { key: "transactions", label: "Transacciones" },
   { key: "campaigns", label: "Campañas" },
   { key: "inventory", label: "Inventario" },
