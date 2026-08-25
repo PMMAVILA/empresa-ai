@@ -67,15 +67,27 @@ dependiendo de ella) y se reconstruyó para SUNAT directo, reusando lo
 reutilizable (`document_series`, `customers.doc_type/doc_number`,
 `transactions.emision_estado`/`cpe_*`) en vez de duplicarlo.
 
-### Día 2 — Microservicio Greenter, factura contra beta
-- [ ] Dockerfile PHP + Greenter, endpoint `POST /emitir` (recibe JSON,
-      arma UBL 2.1, firma con certificado de prueba SUNAT, hace
-      `sendBill`, devuelve XML/CDR/estado).
-- [ ] Deploy a Cloud Run, URL de prueba.
-- **Test**: emitir 1 factura de prueba contra SUNAT beta con el RUC/
-  certificado de pruebas SUNAT (`20000000001` o equivalente del
-  ambiente MODDATOS) y obtener CDR con estado aceptado. Prueba manual
-  documentada con captura del CDR.
+### Día 2 — Microservicio Greenter, factura contra beta 🟡
+- [x] `services/greenter/` — PHP 8.3 + `greenter/lite` v5.3. Endpoints
+      `POST /emitir` (arma UBL 2.1, firma, `sendBill`, devuelve
+      XML/CDR/estado), `POST /firmar` (arma y firma sin enviar — para
+      debug), `GET /salud`. Autenticado con bearer token compartido
+      (`GREENTER_SERVICE_TOKEN`). Contrato documentado en
+      `services/greenter/README.md`.
+- [x] Dockerfile (`php:8.3-cli-alpine`, multi-stage, `ext-soap`+`zip`,
+      escucha en `$PORT` para Cloud Run).
+- [ ] Deploy a Cloud Run — **bloqueado en este entorno**, ver abajo.
+- **Test**: ⚠️ parcial. Verificado localmente (sin Docker: el CDN de
+  capas de Docker Hub está bloqueado por política de egress del
+  sandbox) que `InvoiceBuilder`+`SeeFactory`+`CertificateConverter`
+  producen un XML UBL 2.1 firmado correcto (RUC, razón social,
+  serie-número, montos, `ds:Signature` presente) — vía `/firmar`
+  contra un certificado autofirmado de prueba. **No verificado**: el
+  build de la imagen Docker ni el envío real `sendBill` contra SUNAT
+  beta — `e-beta.sunat.gob.pe` devuelve 403 (bloqueo explícito de
+  política de red del sandbox, no un error transitorio; confirmado en
+  `/__agentproxy/status`). Detalle completo y qué hace falta para
+  destrabarlo en el registro de avance, abajo.
 
 ### Día 3 — Integración Next.js → microservicio
 - [ ] `lib/sunat/directo.ts` implementa `ComprobanteProvider.emitir`:
@@ -152,3 +164,29 @@ bloqueó, próximo paso.)
   nuevos, 158/158 tests pasan, typecheck limpio. Todo commiteado y
   pusheado. Próximo: Día 2 — Dockerfile Greenter, deploy a Cloud Run,
   primera factura de prueba contra SUNAT beta.
+- **2026-08-25**: Día 2 — código completo y verificado hasta donde el
+  sandbox lo permite; el deploy real queda pendiente de una decisión
+  del usuario. Hallazgos de entorno:
+  - `e-beta.sunat.gob.pe` está **explícitamente bloqueado** por la
+    política de egress de esta sesión (403 en el proxy, no un
+    timeout ambiguo). No es algo que se pueda reintentar u
+    "hackear" — es una política organizacional.
+  - El CDN de capas de Docker Hub (`production.cloudfront.docker.com`)
+    también está bloqueado, así que no se pudo construir la imagen
+    Docker acá — solo verificar el código PHP directo con `php -S`.
+  - Este mismo sandbox NO tiene credenciales reales de GCP
+    (`CLOUDSDK_AUTH_ACCESS_TOKEN` es un placeholder sin backend real,
+    confirmado probando contra `cloudresourcemanager.googleapis.com`)
+    ni `gcloud` instalado — no hay forma de desplegar a Cloud Run
+    desde acá aunque la red lo permitiera.
+  - Packagist, GitHub y Docker Hub (solo la API, no el CDN de capas)
+    sí son alcanzables — por eso `composer install` de Greenter
+    funcionó sin problema.
+  - Lo que sí se verificó con certeza: la lógica de negocio real
+    (armar XML UBL 2.1, mapear el comprobante, firmar con el
+    certificado) funciona correctamente — es la parte de mayor riesgo
+    técnico y ya está probada.
+  - Pendiente y bloqueado en este entorno: build de la imagen Docker,
+    deploy a Cloud Run, y el round-trip real contra SUNAT beta. Necesita
+    correr desde una máquina/CI con salida a internet normal y
+    credenciales GCP reales — ver pregunta al usuario en el chat.

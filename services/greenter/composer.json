@@ -1,0 +1,22 @@
+{
+    "name": "empresa-ai/greenter-service",
+    "description": "Microservicio de emisión SUNAT directa (docs/plan-facturacion-sunat.md) — arma, firma y envía comprobantes vía Greenter. No es parte del paquete npm principal; corre en su propio contenedor.",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.1",
+        "ext-dom": "*",
+        "ext-openssl": "*",
+        "ext-json": "*",
+        "greenter/lite": "^5.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "EmpresaAi\\Greenter\\": "src/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}
