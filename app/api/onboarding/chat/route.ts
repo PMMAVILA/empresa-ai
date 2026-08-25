@@ -6,6 +6,7 @@
 // creada. Acá, antes de create_business, no existe ninguna. Catálogo
 // propio y chico, ejecutado directo (no AgentTool/AgentContext).
 import { createClient } from "@/lib/supabase/server";
+import { rucValido } from "@/lib/facturacion/documento";
 import { callOrchestrator } from "@/lib/ai/providers";
 import type { ChatMessage } from "@/lib/ai/provider";
 import type { OpenAITool } from "@/lib/ai/tool-schema";
@@ -31,16 +32,31 @@ const CREATE_BUSINESS_TOOL: OpenAITool = {
   function: {
     name: "create_business",
     description:
-      "Crea la organización real una vez que ya tenés el nombre del dueño/a, el nombre del negocio, a qué se dedica, y qué quiere controlar principalmente. Llamala una sola vez, con todos los datos juntos.",
+      "Crea la organización real una vez que ya tenés el nombre del dueño/a, el nombre del negocio, a qué se dedica, qué quiere controlar, y los datos de facturación. Llamala una sola vez, con todos los datos juntos.",
     parameters: {
       type: "object",
       properties: {
         owner_name: { type: "string", description: "Nombre de la persona dueña del negocio." },
-        business_name: { type: "string", description: "Nombre del negocio." },
+        business_name: { type: "string", description: "Nombre del negocio, como lo conoce la gente." },
         business_type: { type: "string", description: "A qué se dedica (ej. \"restaurante\", \"perfumería artesanal\", \"granja de pollos\")." },
         focus: {
           type: "string",
           description: "Qué quiere controlar principalmente: ventas, gastos, inventario, clientes, o todo.",
+        },
+        razon_social: {
+          type: "string",
+          description:
+            "Razón social exacta ante SUNAT, como figura en la ficha RUC (ej. \"AMARANTA PERFUMERIA S.A.C.\"). Sale impresa en cada boleta y factura. Dejar vacío si el negocio todavía no está formalizado.",
+        },
+        ruc: {
+          type: "string",
+          description:
+            "RUC de once dígitos. Dejar vacío si todavía no tiene. NUNCA inventarlo ni completarlo con ceros.",
+        },
+        domicilio_fiscal: {
+          type: "string",
+          description:
+            "Dirección de facturación (domicilio fiscal declarado ante SUNAT). Sale impresa en los comprobantes.",
         },
       },
       required: ["owner_name", "business_name", "business_type", "focus"],
@@ -80,13 +96,19 @@ Seguí este orden, sin saltear pasos:
 2) Preguntá el nombre del negocio y a qué se dedica — si no lo tenés, usá ask_user.
 3) Preguntá textualmente algo como "¿qué querés controlar principalmente: ventas, gastos,
    inventario, clientes o todo?" — si no lo tenés, usá ask_user.
-4) Apenas tengas los 4 datos (nombre del dueño, nombre del negocio, a qué se dedica, qué
-   quiere controlar), llamá create_business UNA sola vez con todo junto — nunca inventes
-   ninguno de estos datos, si falta alguno preguntalo primero.
-5) Después de crear el negocio, preguntá si tiene más de un local/sede. Si dice que sí,
+4) Preguntá los datos de facturación: razón social, RUC y dirección de facturación.
+   Explicá para qué son en una línea ("van impresos en cada boleta y factura"). Si la
+   persona dice que todavía no está formalizada, que no tiene RUC o que los quiere cargar
+   después, NO insistas: seguí sin ellos y avisale que puede completarlos en Configuración
+   cuando los tenga, y que hasta entonces no va a poder emitir comprobantes. El RUC es de
+   once dígitos: si dicta menos, volvé a preguntarlo una vez antes de seguir sin él.
+5) Apenas tengas los datos, llamá create_business UNA sola vez con todo junto — nunca
+   inventes ninguno, y sobre todo NUNCA inventes el RUC ni la razón social: si no los
+   tenés, mandalos vacíos.
+6) Después de crear el negocio, preguntá si tiene más de un local/sede. Si dice que sí,
    llamá add_location por cada sede que mencione (una llamada por sede). Si dice que no,
-   seguí directo al paso 6.
-6) Cuando ya no haya más sedes para agregar (o nunca tuvo), llamá finish_onboarding.
+   seguí directo al paso 7.
+7) Cuando ya no haya más sedes para agregar (o nunca tuvo), llamá finish_onboarding.
 Hablá siempre en español, de forma breve, cálida y alentadora — es el primer contacto de
 esta persona con la plataforma. Nunca menciones IDs ni tecnicismos.`;
 
@@ -192,8 +214,19 @@ export async function POST(req: Request) {
       // revisa después. Antes la membresía no se creaba hasta la
       // aprobación y la persona terminaba el onboarding sin nada que
       // abrir (auditoría de CX, parada 04).
+      // El RUC se valida antes de mandarlo: el modelo puede haber
+      // entendido mal un número dictado en voz alta, y un RUC con el
+      // dígito verificador mal se descubre recién cuando SUNAT rechaza
+      // el primer comprobante. Si no cierra, la organización se crea
+      // igual pero sin RUC — es preferible a guardarlo mal.
+      const rucDictado = ((args.ruc as string) ?? "").replace(/\D/g, "");
+      const rucLimpio = rucValido(rucDictado) ? rucDictado : null;
+
       const { data: newOrgId, error: rpcError } = await supabase.rpc("request_new_organization", {
         org_name: args.business_name,
+        p_ruc: rucLimpio,
+        p_razon_social: ((args.razon_social as string) ?? "").trim() || null,
+        p_domicilio_fiscal: ((args.domicilio_fiscal as string) ?? "").trim() || null,
       });
       if (rpcError || !newOrgId) {
         return Response.json({ reply: "No pude crear el negocio, probá de nuevo en un momento." });

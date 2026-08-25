@@ -1000,6 +1000,138 @@ body {
   /* Pestañas de configuración. Scrollean en horizontal en pantallas
      chicas en vez de apilarse: cinco pestañas apiladas ocupan más alto
      que el contenido que encabezan. */
+  /* ── El comprobante ──────────────────────────────────────────
+     Se ve igual en pantalla y en papel. Fondo claro y texto negro
+     aunque el resto de la aplicación sea oscura: una boleta se
+     imprime, y una impresora no imprime el fondo. */
+  .comprobante {
+    background: #fffdf8;
+    color: #1a1613;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 10px;
+    padding: 22px 24px;
+    max-width: 780px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .comprobante header {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    align-items: flex-start;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+    padding-bottom: 14px;
+  }
+  .comprobante h2 {
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0 0 2px;
+  }
+  .comprobante header p {
+    margin: 0;
+    font-size: 12px;
+    color: #514a42;
+  }
+  .comprobante .recuadro {
+    border: 2px solid #1a1613;
+    border-radius: 6px;
+    padding: 10px 16px;
+    text-align: center;
+    min-width: 210px;
+  }
+  .comprobante .recuadro .tipo {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 12px;
+    margin-top: 4px;
+    color: #1a1613;
+  }
+  .comprobante .recuadro .numero {
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #1a1613;
+  }
+  .comprobante .datos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 2px 18px;
+    padding: 12px 0;
+  }
+  .comprobante .datos p {
+    margin: 0;
+  }
+  .comprobante .datos span {
+    display: inline-block;
+    min-width: 96px;
+    color: #6b6259;
+  }
+  .comprobante table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0;
+  }
+  .comprobante th {
+    text-align: left;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+    padding: 6px 4px;
+  }
+  .comprobante td {
+    padding: 6px 4px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+    vertical-align: top;
+  }
+  .comprobante .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .comprobante .sku {
+    color: #8a8078;
+    font-size: 11px;
+  }
+  .comprobante .totales {
+    margin-left: auto;
+    width: min(280px, 100%);
+    padding-top: 8px;
+  }
+  .comprobante .totales p {
+    display: flex;
+    justify-content: space-between;
+    margin: 2px 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .comprobante .totales span {
+    color: #6b6259;
+  }
+  .comprobante .totales .total {
+    border-top: 1px solid rgba(0, 0, 0, 0.25);
+    margin-top: 6px;
+    padding-top: 6px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .comprobante .totales .total span {
+    color: #1a1613;
+  }
+  .comprobante .letras {
+    text-transform: uppercase;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    border-top: 1px solid rgba(0, 0, 0, 0.12);
+    padding-top: 10px;
+    margin-top: 10px;
+  }
+  .comprobante .pie {
+    font-size: 11px;
+    color: #6b6259;
+    margin-top: 8px;
+  }
+
   /* Tablas de reporte. El scroll horizontal es del contenedor y no del
      body: el detalle de ventas tiene dieciséis columnas y ninguna
      pantalla las muestra todas, pero eso no puede hacer que la página
@@ -1660,5 +1792,30 @@ body {
   .w {
     opacity: 1 !important;
     transform: none !important;
+  }
+}
+
+/* Al imprimir queda sólo el comprobante: ni riel, ni botones, ni el
+   fondo animado. Un `display:none` sobre el cromo no alcanza porque
+   el layout es una grilla — hay que desarmarla también. */
+@media print {
+  .no-print,
+  .rail,
+  .dock,
+  .topbar,
+  .ambient {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+  .comprobante {
+    border: none;
+    max-width: none;
+    padding: 0;
+    background: #fff;
+  }
+  @page {
+    margin: 14mm;
   }
 }
