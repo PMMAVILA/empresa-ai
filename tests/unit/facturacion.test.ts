@@ -389,3 +389,28 @@ describe("totalesCierran", () => {
     expect(totalesCierran(c)).toBeNull();
   });
 });
+
+
+describe("emitir — sin credenciales", () => {
+  it("deja el comprobante pendiente en vez de perder la venta", async () => {
+    // La venta ya ocurrió y la plata entró. Que falte configurar el
+    // emisor es un problema de configuración, no de la venta.
+    const { emitir } = await import("@/lib/facturacion/emisor");
+    const r = await emitir(comprobante(), null);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.estado).toBe("pendiente");
+      expect(r.error).toMatch(/emisor electrónico/);
+    }
+  });
+
+  it("un comprobante descuadrado se rechaza antes de salir a la red", async () => {
+    const { emitir } = await import("@/lib/facturacion/emisor");
+    const r = await emitir(comprobante({ total: 999 }), {
+      api_url: "https://ejemplo.invalido",
+      api_token: "x",
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.estado).toBe("rechazado");
+  });
+});

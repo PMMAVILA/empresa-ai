@@ -178,7 +178,11 @@ export default async function ComprobantePage(props: {
             {sede?.name && <p>{sede.name}{sede.address ? ` — ${sede.address}` : ""}</p>}
           </div>
           <div className="recuadro">
-            {organizacion?.ruc ? <p>RUC {organizacion.ruc}</p> : <p>RUC no configurado</p>}
+            {organizacion?.ruc ? (
+              <p>RUC {organizacion.ruc}</p>
+            ) : (
+              <p style={{ color: "#b3261e" }}>Falta cargar el RUC del emisor</p>
+            )}
             <p className="tipo">{definicion?.label ?? tx.document_type}</p>
             <p className="numero">{numero}</p>
           </div>

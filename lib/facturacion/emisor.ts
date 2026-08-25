@@ -159,31 +159,45 @@ export function totalesCierran(c: Comprobante): string | null {
   return null;
 }
 
+export interface CredencialesEmisor {
+  api_url: string;
+  api_token: string;
+  es_prueba?: boolean;
+}
+
 /**
  * Manda el comprobante.
+ *
+ * Las credenciales llegan por parámetro y no del entorno: cada empresa
+ * se da de alta en su PSE con SU RUC y recibe SU clave. Una sola
+ * credencial global emitiría todos los comprobantes de todos los
+ * negocios a nombre del mismo contribuyente.
  *
  * Sin credenciales devuelve "pendiente" y no un error: la venta ya
  * ocurrió y la plata entró. Que falte configurar el emisor es un
  * problema de configuración, no de la venta, y el comprobante queda
  * en la cola para reintentarse.
  */
-export async function emitir(c: Comprobante): Promise<ResultadoEmision> {
+export async function emitir(
+  c: Comprobante,
+  credenciales: CredencialesEmisor | null
+): Promise<ResultadoEmision> {
   const desbalance = totalesCierran(c);
   if (desbalance) {
     return { ok: false, estado: "rechazado", error: desbalance };
   }
 
-  const url = process.env.NUBEFACT_URL;
-  const token = process.env.NUBEFACT_TOKEN;
-
-  if (!url || !token) {
+  if (!credenciales?.api_url || !credenciales?.api_token) {
     return {
       ok: false,
       estado: "pendiente",
       error:
-        "Todavía no está configurado el emisor electrónico. El comprobante queda pendiente de envío.",
+        "Esta organización todavía no tiene configurado su emisor electrónico. El comprobante queda pendiente de envío.",
     };
   }
+
+  const url = credenciales.api_url;
+  const token = credenciales.api_token;
 
   let payload: Record<string, unknown>;
   try {

@@ -13,6 +13,7 @@ import {
   type TipoDoc,
 } from "@/lib/facturacion/documento";
 import { emitir, type Comprobante } from "@/lib/facturacion/emisor";
+import { credencialesDe } from "@/lib/facturacion/credenciales";
 
 const IGV = 0.18;
 
@@ -271,7 +272,12 @@ export async function enviarASunat(orgId: string, txId: string) {
     .eq("id", txId)
     .eq("organization_id", orgId);
 
-  const resultado = await emitir(comprobante);
+  // Las credenciales son de ESTA organización y se leen con service
+  // role: la tabla no tiene policy de select, así que el token no
+  // llega nunca al navegador. La pertenencia ya quedó verificada
+  // arriba, cuando se leyó la transacción con RLS.
+  const credenciales = await credencialesDe(orgId);
+  const resultado = await emitir(comprobante, credenciales);
 
   await supabase
     .from("transactions")

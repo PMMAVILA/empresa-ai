@@ -3,9 +3,13 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import Ambient from "@/components/Ambient";
 import { Icon, IconSprite } from "@/components/Icon";
+import { ErrorBanner } from "@/components/Page";
 import { signOut, createOrganization } from "./actions";
 
-export default async function DashboardPage() {
+export default async function DashboardPage(props: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims;
@@ -53,6 +57,7 @@ export default async function DashboardPage() {
       <Ambient />
 
       <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 px-5 py-10">
+        <ErrorBanner message={searchParams.error} />
         <header className="flex flex-wrap items-end gap-4">
           <div className="flex-1">
             <h1 className="stage-title">EMPRESA AI</h1>
@@ -133,22 +138,63 @@ export default async function DashboardPage() {
 
           <details className="relative z-10 mt-4 border-t pt-4">
             <summary className="label cursor-pointer">O creála manualmente</summary>
+            {/* Los datos fiscales se piden acá y no después: un negocio
+                que ya vende pero no puede emitir una boleta porque le
+                falta el RUC es un estado incómodo y evitable. Son
+                opcionales para no frenar a quien todavía no formalizó,
+                pero están a la vista desde el principio. */}
             <form action={createOrganization} className="mt-3 flex flex-col gap-2">
               <label className="label" htmlFor="org-name">
-                Nueva organización
+                Nombre de la organización
               </label>
-              <div className="flex gap-2">
-                <input
-                  id="org-name"
-                  name="name"
-                  placeholder="Nombre de la organización"
-                  required
-                  className="min-h-[44px] flex-1 text-sm"
-                />
-                <button type="submit" className="btn-hud btn-hud-primary">
-                  Crear
-                </button>
-              </div>
+              <input
+                id="org-name"
+                name="name"
+                placeholder="Amaranta Perfumería"
+                required
+                className="min-h-[44px] text-sm"
+              />
+
+              <label className="label mt-2" htmlFor="org-razon">
+                Razón social
+              </label>
+              <input
+                id="org-razon"
+                name="razon_social"
+                placeholder="AMARANTA PERFUMERIA S.A.C."
+                className="min-h-[44px] text-sm"
+              />
+
+              <label className="label mt-2" htmlFor="org-ruc">
+                RUC
+              </label>
+              <input
+                id="org-ruc"
+                name="ruc"
+                inputMode="numeric"
+                placeholder="20601295254"
+                className="min-h-[44px] text-sm"
+              />
+
+              <label className="label mt-2" htmlFor="org-domicilio">
+                Dirección de facturación
+              </label>
+              <input
+                id="org-domicilio"
+                name="domicilio_fiscal"
+                placeholder="Av. Javier Prado Este 1234, San Isidro"
+                className="min-h-[44px] text-sm"
+              />
+
+              <p className="row-s mt-1">
+                La razón social, el RUC y la dirección salen impresos en cada
+                boleta y factura. Se pueden completar después desde
+                Configuración, pero sin RUC no se puede emitir.
+              </p>
+
+              <button type="submit" className="btn-hud btn-hud-primary mt-2">
+                Crear organización
+              </button>
             </form>
           </details>
         </section>
