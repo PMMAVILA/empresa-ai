@@ -190,3 +190,34 @@ bloqueó, próximo paso.)
     deploy a Cloud Run, y el round-trip real contra SUNAT beta. Necesita
     correr desde una máquina/CI con salida a internet normal y
     credenciales GCP reales — ver pregunta al usuario en el chat.
+- **2026-08-25 (continuación)**: se destrabó parte de lo anterior —
+  se instaló `gcloud` CLI (vía `storage.googleapis.com`, sí
+  alcanzable) y se hizo login real como `pmavila.mdy@gmail.com`
+  (flujo `--no-launch-browser`, con `unset CLOUDSDK_AUTH_ACCESS_TOKEN`
+  para que no pisara el login real). Proyecto elegido: `agentai-505303`
+  (billing habilitado, APIs de Cloud Run/Build/Artifact Registry
+  habilitadas). `gcloud run deploy --source` permite construir la
+  imagen con Cloud Build (en infra de Google, evita el bloqueo local
+  de Docker Hub) — pero el comando de deploy en sí quedó **bloqueado
+  por el clasificador de auto-mode** (crear un servicio Cloud Run
+  público con costo asociado), incluso después de que el usuario
+  agregó `.claude/settings.json` con `Bash(gcloud *)` en
+  `permissions.allow` y `autoMode.allow`. Confirmado que es un
+  guardrail duro (no se levanta con reglas de permiso normales) — no
+  se debe seguir intentando rodearlo desde la sesión.
+  - **Pendiente real, para retomar**: correr el deploy el usuario
+    mismo (comando exacto ya en el chat) desde su terminal o Cloud
+    Shell — ahí no hay clasificador de por medio. Proyecto
+    `agentai-505303`, región `us-central1`, servicio `greenter-sunat`.
+  - Una vez desplegado: pasar la URL + el `GREENTER_SERVICE_TOKEN`
+    generado a esta conversación para verificar el round-trip real
+    contra SUNAT beta (factura de prueba, RUC `20000000001` / usuario
+    `MODDATOS` / clave `moddatos`) y seguir con el Día 3 (integración
+    `lib/sunat/directo.ts` ↔ microservicio).
+  - Nada de esto bloquea seguir con el resto del plan — el Día 3 en
+    adelante no depende de que el deploy ya esté hecho, solo de que
+    el contrato HTTP (`services/greenter/README.md`) se mantenga
+    estable, y ya está fijado.
+  - Usuario pidió pausar la sesión acá para descansar. Retomar
+    directo en el Día 3, o en el deploy si el usuario ya lo corrió
+    por su cuenta.
