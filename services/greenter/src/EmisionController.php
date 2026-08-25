@@ -65,11 +65,19 @@ final class EmisionController
             ];
         }
 
-        return $this->formatearResultado($result);
+        // getLastXml() no reconstruye ni refirma — send() ya lo dejó
+        // cacheado en el factory (ver FeFactory::send/getXmlSigned).
+        // Se guarda siempre, haya aceptado SUNAT o no: un rechazo
+        // también necesita quedar auditable con el XML que se envió.
+        $xmlFirmado = $see->getFactory()->getLastXml();
+
+        return $this->formatearResultado($result, $xmlFirmado);
     }
 
-    private function formatearResultado(?BillResult $result): array
+    private function formatearResultado(?BillResult $result, ?string $xmlFirmado): array
     {
+        $xmlBase64 = $xmlFirmado === null ? null : base64_encode($xmlFirmado);
+
         if ($result === null || !$result->isSuccess()) {
             $error = $result?->getError();
 
@@ -80,6 +88,7 @@ final class EmisionController
                     'mensaje' => $error->getMessage(),
                 ],
                 'error' => $error?->getMessage() ?? 'SUNAT rechazó el comprobante sin detalle',
+                'xmlBase64' => $xmlBase64,
             ];
         }
 
@@ -93,6 +102,7 @@ final class EmisionController
                 'notas' => $cdr->getNotes(),
             ],
             'hash' => $cdr?->getId(),
+            'xmlBase64' => $xmlBase64,
             'cdrBase64' => $result->getCdrZip() === null ? null : base64_encode($result->getCdrZip()),
         ];
     }

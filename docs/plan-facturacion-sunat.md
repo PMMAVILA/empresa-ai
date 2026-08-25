@@ -89,16 +89,37 @@ reutilizable (`document_series`, `customers.doc_type/doc_number`,
   `/__agentproxy/status`). Detalle completo y qué hace falta para
   destrabarlo en el registro de avance, abajo.
 
-### Día 3 — Integración Next.js → microservicio
-- [ ] `lib/sunat/directo.ts` implementa `ComprobanteProvider.emitir`:
-      mapea `transaction` + `transaction_items` → payload Greenter,
-      llama al microservicio, guarda XML/CDR en Supabase Storage,
-      actualiza `sunat_estado`.
-- [ ] Manejo de error: timeout, rechazo SUNAT, credenciales inválidas.
-- **Test**: `tests/tools/sunat-directo.test.ts` — mapeo unitario
-  (sin red) + 1 test de integración real contra el microservicio en
-  beta (Tier A del proyecto, como los tests existentes contra Supabase
-  real).
+### Día 3 — Integración Next.js → microservicio ✅
+- [x] `lib/sunat/directo.ts`:
+      `transaccionAComprobante` (mapeo puro tx+items → `Comprobante`,
+      con las mismas validaciones que rechazaría SUNAT: factura exige
+      RUC, cabecera debe cuadrar con la suma de ítems, moneda
+      soportada, serie/número asignados);
+      `DirectoProvider` (`ComprobanteProvider` real — carga y
+      descifra credenciales, llama al microservicio por HTTP);
+      `emitirTransaccion` (orquestación completa: carga tx+items,
+      arma el comprobante, emite, sube XML/CDR a Storage
+      (`comprobantes/{org}/{tx}.xml` y `-cdr.zip`), actualiza
+      `emision_estado`/`cpe_*`/`emision_respuesta`).
+- [x] Manejo de error: credenciales/certificado faltante, cabecera
+      incoherente, timeout de red — todos con mensaje accionable, la
+      transacción queda en `rechazado` con `emision_error` si algo
+      falla (nunca en silencio).
+- [x] Migración 0057: `organizations.ubigueo/departamento/provincia/distrito`
+      (Greenter los exige, no existían) + bucket `comprobantes` en
+      Storage (RLS: miembros leen/suben, nadie borra — son documentos
+      con retención legal).
+- [x] Ajuste al microservicio (Día 2): `/emitir` ahora también
+      devuelve `xmlBase64` (antes solo boletaba `cdrBase64`) —
+      `getFactory()->getLastXml()`, sin recalcular ni refirmar.
+- **Test**: `tests/tools/sunat-directo.test.ts` — 9 tests del mapeo
+  puro (sin red), todos pasan; bloque de integración real
+  (`DirectoProvider` contra el microservicio) queda con
+  `describe.skipIf` hasta que `GREENTER_SERVICE_URL` apunte a un
+  deploy real (mismo patrón que `HAY_CREDENCIALES_QA` para Supabase).
+  Suite completa: 160/160 unit + 9/9 tools (5 preexistentes salteados
+  sin credenciales QA, como siempre en este entorno), typecheck
+  limpio.
 
 ### Día 4 — Boletas (resumen diario asíncrono)
 - [ ] Endpoint `/resumen` en el microservicio (`sendSummary`), job que
@@ -221,3 +242,11 @@ bloqueó, próximo paso.)
   - Usuario pidió pausar la sesión acá para descansar. Retomar
     directo en el Día 3, o en el deploy si el usuario ya lo corrió
     por su cuenta.
+- **2026-08-25 (check-in automático)**: verificado antes de empezar —
+  el deploy a Cloud Run sigue pendiente (`gcloud run services list`
+  en `agentai-505303`/`us-central1` da 0 servicios; sin commits nuevos
+  del usuario). No depende del Día 3, así que se avanzó igual. Día 3
+  completo (ver arriba). Próximo: Día 4 (boletas, resumen diario
+  asíncrono) — o, si el usuario ya corrió el deploy, primero verificar
+  el round-trip real contra SUNAT beta con el microservicio ya
+  desplegado.

@@ -4,7 +4,7 @@
 // silencio y guardar algo sin cifrar.
 import { describe, it, expect, beforeEach } from "vitest";
 import { randomBytes } from "node:crypto";
-import { cifrar, descifrar, descifrarTexto } from "@/lib/sunat/crypto";
+import { cifrar, descifrar, descifrarTexto, bufferAHexBytea, hexByteaABuffer } from "@/lib/sunat/crypto";
 
 beforeEach(() => {
   process.env.SUNAT_CREDENTIALS_ENCRYPTION_KEY = randomBytes(32).toString("base64");
@@ -56,5 +56,18 @@ describe("cifrar/descifrar", () => {
   it("exige que la clave tenga 32 bytes", () => {
     process.env.SUNAT_CREDENTIALS_ENCRYPTION_KEY = randomBytes(16).toString("base64");
     expect(() => cifrar("algo")).toThrow(/32 bytes/);
+  });
+});
+
+describe("bufferAHexBytea/hexByteaABuffer", () => {
+  it("hace roundtrip con el formato bytea de Postgres (\\x + hex)", () => {
+    const original = Buffer.from("clave secreta con acentos: ñ á é", "utf8");
+    const hex = bufferAHexBytea(original);
+    expect(hex.startsWith("\\x")).toBe(true);
+    expect(hexByteaABuffer(hex).equals(original)).toBe(true);
+  });
+
+  it("rechaza un valor que no viene en formato bytea", () => {
+    expect(() => hexByteaABuffer("no-es-bytea")).toThrow(/formato inesperado/);
   });
 });

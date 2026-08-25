@@ -80,10 +80,14 @@ Mismo vocabulario que `EstadoEmision`/`ResultadoEmision` en
   "estado": "aceptado" | "rechazado" | "pendiente",
   "respuesta": { "codigo": "0", "descripcion": "...", "notas": [] },
   "hash": "...",
+  "xmlBase64": "...",
   "cdrBase64": "...",
   "error": "..."
 }
 ```
+
+`xmlBase64` viene siempre que se llegó a firmar, aceptado o no — un
+rechazo también necesita quedar auditable con el XML que se envió.
 
 `/firmar` devuelve `{"estado": "pendiente", "xmlBase64": "..."}` — es
 un XML firmado pero nunca enviado, así que nunca es "aceptado".

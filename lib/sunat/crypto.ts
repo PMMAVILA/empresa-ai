@@ -57,3 +57,17 @@ export function descifrar(valor: ValorCifrado): Buffer {
 export function descifrarTexto(valor: ValorCifrado): string {
   return descifrar(valor).toString("utf8");
 }
+
+// Postgres (vía PostgREST/supabase-js) representa `bytea` como texto
+// hexadecimal con prefijo "\x" — así entra y sale por la API, no como
+// base64 ni como el buffer crudo.
+export function bufferAHexBytea(buf: Buffer): string {
+  return "\\x" + buf.toString("hex");
+}
+
+export function hexByteaABuffer(hex: string): Buffer {
+  if (!hex.startsWith("\\x")) {
+    throw new Error(`valor bytea con formato inesperado (no empieza con \\x): "${hex.slice(0, 10)}..."`);
+  }
+  return Buffer.from(hex.slice(2), "hex");
+}
