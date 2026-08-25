@@ -36,22 +36,36 @@ contenedores Docker. Se documenta como variable de entorno
 Cada día termina en un estado verificable (test o prueba manual concreta),
 no en "código escrito". Checklist para trackear avance real.
 
-### Día 1 — Fundamentos: contrato + esquema
-- [ ] `lib/sunat/provider.ts` — interfaz `ComprobanteProvider` (emitir,
-      consultar, anular).
-- [ ] Migración: `organization_sunat_credentials` (certificado digital
-      cifrado, contraseña del .pfx cifrada, usuario SOL, clave SOL
-      cifrada, RUC, modo beta/producción) — una fila por organización,
-      RLS solo admin/owner.
-- [ ] Migración: columnas de catálogo SUNAT en `transactions`/
-      `transaction_items` que faltan (tipo doc. identidad cliente Cat.06,
-      unidad de medida Cat.03, tipo de afectación IGV Cat.07, tipo de
-      operación Cat.51) + columnas de resultado (`sunat_estado`,
-      `sunat_xml_path`, `sunat_cdr_path`, `sunat_hash`,
-      `sunat_response_code`).
-- **Test**: migraciones aplican limpio en Supabase; `npm run typecheck`
-  pasa; test unitario del mapeo de catálogos con datos de ejemplo
-  (`tests/unit/sunat-catalogos.test.ts`).
+### Día 1 — Fundamentos: contrato + esquema ✅
+- [x] `lib/sunat/provider.ts` — interfaz `ComprobanteProvider` (emitir,
+      consultar, anular, consultarAnulacion). Nombres espejan el
+      esquema ya existente (`emision_estado`, `doc_type`, `cpe_*`) en
+      vez de inventar equivalentes propios.
+- [x] `lib/sunat/crypto.ts` — cifrado AES-256-GCM en la capa de
+      aplicación (`SUNAT_CREDENTIALS_ENCRYPTION_KEY`, 32 bytes en
+      base64) para los tres secretos de credenciales SUNAT.
+- [x] `lib/sunat/catalogos.ts` — Cat. 03/06/07/51, validación de
+      totales con tolerancia de redondeo.
+- [x] Migración `organization_sunat_credentials` (RUC lo toma de
+      `organizations.ruc`; usuario/clave SOL, certificado .pfx +
+      contraseña, todo cifrado salvo el usuario SOL) — RLS solo
+      admin/owner, aplicada y verificada en producción.
+- [x] Migración de catálogos: `units.sunat_codigo` (Cat.03),
+      `transaction_items.sunat_tipo_afectacion_igv` (Cat.07),
+      `transactions.sunat_tipo_operacion` (Cat.51) — aplicadas.
+- **Test**: `npm run typecheck` limpio; `npm run test` 158/158;
+  `tests/unit/sunat-catalogos.test.ts` y `tests/unit/sunat-crypto.test.ts`
+  nuevos, todos pasan; migraciones verificadas en Supabase
+  (`get_advisors` sin warnings nuevos).
+
+**Hallazgo y desvío del plan** (ver registro de avance abajo): la base
+de producción ya tenía un esquema de facturación con **Nubefact**
+aplicado directo (sin pasar por git) el 24-25 de agosto —
+`organization_billing` con `api_token` en texto plano. Por decisión
+del usuario se retiró (tabla vacía, sin código de aplicación
+dependiendo de ella) y se reconstruyó para SUNAT directo, reusando lo
+reutilizable (`document_series`, `customers.doc_type/doc_number`,
+`transactions.emision_estado`/`cpe_*`) en vez de duplicarlo.
 
 ### Día 2 — Microservicio Greenter, factura contra beta
 - [ ] Dockerfile PHP + Greenter, endpoint `POST /emitir` (recibe JSON,
@@ -122,3 +136,19 @@ bloqueó, próximo paso.)
 
 - **2026-08-25**: Plan creado. Decisión: Cloud Run para el microservicio
   (free tier permanente, scale-to-zero). Próximo: Día 1.
+- **2026-08-25**: Día 1 completo. Al empezar a migrar encontré que la
+  base remota ya tenía `organization_billing`/`document_series`/
+  `emision_estado`/`cpe_*` aplicados directo el 24-25 ago (fuera de
+  git) — un esquema para **Nubefact**, con `api_token` en texto plano.
+  Confirmado con el usuario: fue un error, se descarta la parte
+  Nubefact-específica (`organization_billing`, `guardar_credenciales_emisor`,
+  `estado_emisor`) y se reusa el resto (provider-agnóstico) para SUNAT
+  directo. Migraciones aplicadas en orden: `0052_comprobantes.sql` y
+  `0053_emisor_por_organizacion.sql` (sync de lo ya vivo, no
+  reejecutadas — solo para que el repo refleje la realidad),
+  `0054_retirar_nubefact.sql`, `0055_sunat_directo_credenciales.sql`,
+  `0056_sunat_catalogos.sql` (estas tres sí ejecutadas y verificadas).
+  `lib/sunat/{provider,crypto,catalogos}.ts` + 2 archivos de test
+  nuevos, 158/158 tests pasan, typecheck limpio. Todo commiteado y
+  pusheado. Próximo: Día 2 — Dockerfile Greenter, deploy a Cloud Run,
+  primera factura de prueba contra SUNAT beta.

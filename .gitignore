@@ -9,3 +9,4 @@ node_modules
 # ignorados que generados).
 AGENTS.md
 CLAUDE.md
+supabase/.temp/
