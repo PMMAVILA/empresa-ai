@@ -121,12 +121,32 @@ reutilizable (`document_series`, `customers.doc_type/doc_number`,
   sin credenciales QA, como siempre en este entorno), typecheck
   limpio.
 
-### Día 4 — Boletas (resumen diario asíncrono)
-- [ ] Endpoint `/resumen` en el microservicio (`sendSummary`), job que
-      agrupa boletas del día, `consultar` vía `getStatus` con
-      reintentos.
-- **Test**: emitir boleta de prueba, verificar que queda en estado
-  "enviado, pendiente" y que la consulta posterior la deja "aceptada".
+### Día 4 — Boletas (resumen diario asíncrono) ✅ (código); ⏳ (verificación real)
+- [x] Microservicio: `/emitir` enruta boleta → `SummaryBuilder` +
+      `sendSummary` (vía `See::send($summary)`) en vez de `sendBill`
+      directo — un único punto de entrada, quien llama no distingue.
+      Devuelve `{"estado":"pendiente","respuesta":{"ticket":"..."}}`.
+      `/consultar-ticket` (nuevo endpoint) usa `getStatus($ticket)`:
+      código 98 = sigue pendiente (con el ticket de vuelta, para
+      reintentar sin perderlo), 0/99 = resuelto → mismo formato que
+      `/emitir` (estado/respuesta/hash/cdrBase64).
+- [x] `lib/sunat/directo.ts`: `DirectoProvider.consultar()` implementado
+      de verdad (busca el ticket guardado en
+      `transactions.emision_respuesta`, llama `/consultar-ticket`);
+      `consultarTransaccion()` — orquestación pareja a
+      `emitirTransaccion()`, reusa `subirArchivos`, solo actúa si la
+      transacción está en `pendiente`.
+- **Test**: `SummaryBuilder::construir()` verificado sin red (arma un
+  `Summary` válido: correlativo, serie-número con padding a 8
+  dígitos, estado '1', montos) — mismo nivel de verificación que el
+  Día 2 (`InvoiceBuilder`). El round-trip real contra SUNAT beta
+  (emitir boleta → queda "pendiente" con ticket → `consultar()` la
+  deja "aceptada") sigue bloqueado por lo mismo que el Día 2: sin
+  deploy real, no hay a quién preguntarle — queda como `it.todo` en
+  `tests/tools/sunat-directo.test.ts`, gateado igual que el resto
+  (`describe.skipIf(!HAY_GREENTER)`).
+  Suite completa: 160/160 unit + 9/9 tools nuevos (2 todo), typecheck
+  y lint PHP limpios.
 
 ### Día 5 — Notas de crédito/débito y anulación
 - [ ] `generar_nota` (referencia a factura/boleta original) y
@@ -250,3 +270,11 @@ bloqueó, próximo paso.)
   asíncrono) — o, si el usuario ya corrió el deploy, primero verificar
   el round-trip real contra SUNAT beta con el microservicio ya
   desplegado.
+- **2026-08-26 (check-in automático)**: verificado antes de empezar —
+  el deploy a Cloud Run sigue pendiente (0 servicios en
+  `agentai-505303`/`us-central1`, sin commits nuevos del usuario). No
+  bloquea, se avanzó el Día 4 completo (ver arriba). Próximo: Día 5
+  (notas de crédito/débito y anulación) — o, si ya hay deploy,
+  primero el round-trip real (factura del Día 2/3 y boleta del Día 4)
+  contra SUNAT beta antes de seguir sumando código sin verificar
+  contra el servicio real.

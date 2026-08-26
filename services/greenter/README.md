@@ -18,10 +18,17 @@ Todos requieren `Authorization: Bearer $GREENTER_SERVICE_TOKEN`
 (token compartido, este servicio no es de cara al público).
 
 - `GET /salud` — liveness check, sin lógica de negocio.
-- `POST /emitir` — arma, firma y envía el comprobante a SUNAT.
+- `POST /emitir` — arma, firma y envía el comprobante a SUNAT. Un
+  único punto de entrada para factura y boleta — internamente boleta
+  se enruta a un resumen diario (RC) en vez de `sendBill` directo
+  (SUNAT lo exige así), pero quien llama no necesita saberlo.
 - `POST /firmar` — arma y firma, **sin enviar** a SUNAT. Para debug y
   para probar el pipeline de construcción del XML sin depender de la
-  red hacia SUNAT (útil en entornos con egress restringido).
+  red hacia SUNAT (útil en entornos con egress restringido). Solo
+  factura/boleta directa, no resumen.
+- `POST /consultar-ticket` — consulta el estado de un ticket SUNAT
+  (el que devuelve `/emitir` para una boleta, en `respuesta.ticket`).
+  Body: `{ "credenciales": {...}, "ticket": "..." }`.
 
 ### Body de `/emitir` y `/firmar`
 
@@ -88,16 +95,25 @@ Mismo vocabulario que `EstadoEmision`/`ResultadoEmision` en
 
 `xmlBase64` viene siempre que se llegó a firmar, aceptado o no — un
 rechazo también necesita quedar auditable con el XML que se envió.
+Excepción: el resumen de boletas no expone XML por `/emitir` — solo
+queda accesible después, vía `/consultar-ticket`, junto con el CDR.
 
 `/firmar` devuelve `{"estado": "pendiente", "xmlBase64": "..."}` — es
 un XML firmado pero nunca enviado, así que nunca es "aceptado".
 
-## Alcance actual (Día 2)
+Una boleta recién emitida vuelve `{"estado": "pendiente", "respuesta": {"ticket": "..."}}`
+— ahí no hay CDR todavía, SUNAT la está procesando. `/consultar-ticket`
+con ese mismo ticket devuelve `"pendiente"` (con el ticket de vuelta,
+para reintentar) mientras sigue en proceso, o `"aceptado"`/`"rechazado"`
+con el CDR ya resuelto.
 
-Solo factura/boleta al contado, `sendBill` síncrono (`See::send`) —
-sin descuentos, cargos, percepción, detracción ni guía embebida.
-Notas de crédito/débito y el flujo de resumen diario para boletas
-llegan en los Días 4-5 del plan.
+## Alcance actual (Día 4)
+
+Factura/boleta al contado — sin descuentos, cargos, percepción,
+detracción ni guía embebida. Boletas van por resumen diario de una
+sola boleta por resumen (agrupar varias en un mismo RC es una
+optimización de volumen, no un requisito). Notas de crédito/débito y
+la comunicación de baja (anulación) llegan en el Día 5.
 
 ## Verificado / no verificado en este entorno
 

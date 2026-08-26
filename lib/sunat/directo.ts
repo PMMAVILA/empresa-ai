@@ -282,10 +282,36 @@ export class DirectoProvider implements ComprobanteProvider {
     return jsonAResultadoEmision(json);
   }
 
-  async consultar(_ref: ComprobanteRef): Promise<ResultadoEmision> {
-    // Facturas se resuelven síncrono en emitir() — esto es para el
-    // flujo de boletas (resumen diario), que llega en el Día 4.
-    throw new Error("consultar() todavía no implementado — Día 4 del plan (boletas).");
+  /**
+   * Consulta el estado de una boleta emitida previamente (facturas se
+   * resuelven síncrono en `emitir()`, no necesitan esto). Busca el
+   * ticket que quedó guardado en `transactions.emision_respuesta`
+   * cuando se emitió — sin eso no hay qué consultar.
+   */
+  async consultar(ref: ComprobanteRef): Promise<ResultadoEmision> {
+    const { data: tx, error } = (await this.supabase
+      .from("transactions")
+      .select("id, emision_respuesta")
+      .eq("organization_id", ref.organizationId)
+      .eq("document_series", ref.serie)
+      .eq("document_number", String(ref.numero))
+      .maybeSingle()) as { data: any; error: { message: string } | null };
+
+    if (error || !tx) {
+      throw new Error(
+        `no se encontró la transacción ${ref.serie}-${ref.numero}: ${error?.message ?? "sin datos"}`
+      );
+    }
+    const ticket = tx.emision_respuesta?.ticket;
+    if (!ticket) {
+      throw new Error(
+        `${ref.serie}-${ref.numero} no tiene un ticket guardado — ¿se emitió con emitir() primero?`
+      );
+    }
+
+    const credenciales = await this.cargarCredenciales(ref.organizationId);
+    const json = await llamarGreenter("/consultar-ticket", { credenciales, ticket });
+    return jsonAResultadoEmision(json);
   }
 
   async anular(_ref: ComprobanteRef, _motivo: string): Promise<ResultadoAnulacion> {
@@ -522,6 +548,64 @@ export async function emitirTransaccion(
       cpe_hash: resultado.hash ?? null,
       cpe_xml_url: rutas.xml ?? null,
       cpe_cdr_url: rutas.cdr ?? null,
+    })
+    .eq("id", transactionId);
+
+  return resultado;
+}
+
+/**
+ * Consulta el estado de una boleta que quedó "pendiente" tras
+ * emitirTransaccion() — el flujo asíncrono de resumen diario que
+ * SUNAT exige para boletas. No hace nada para facturas: esas ya
+ * resuelven síncrono en emitirTransaccion() y nunca quedan
+ * "pendiente" salvo por una falla de red (reintentar con
+ * emitirTransaccion de nuevo, no con esta función).
+ */
+export async function consultarTransaccion(
+  supabase: SupabaseClient,
+  organizationId: string,
+  transactionId: string
+): Promise<ResultadoEmision> {
+  const { data: tx, error: txError } = (await supabase
+    .from("transactions")
+    .select("id, document_type, document_series, document_number, emision_estado")
+    .eq("id", transactionId)
+    .eq("organization_id", organizationId)
+    .single()) as { data: any; error: { message: string } | null };
+
+  if (txError || !tx) {
+    throw new Error(`no se encontró la transacción ${transactionId}: ${txError?.message ?? ""}`);
+  }
+  if (tx.emision_estado !== "pendiente") {
+    throw new Error(
+      `la transacción está en estado "${tx.emision_estado}", no "pendiente" — nada que consultar.`
+    );
+  }
+
+  const provider = new DirectoProvider(supabase);
+  const resultado = await provider.consultar({
+    organizationId,
+    tipo: tx.document_type,
+    serie: tx.document_series,
+    numero: Number(tx.document_number),
+  });
+
+  const rutas = await subirArchivos(supabase, organizationId, transactionId, resultado);
+
+  await supabase
+    .from("transactions")
+    .update({
+      emision_estado: resultado.estado,
+      emision_error: resultado.error ?? null,
+      // Mientras siga "pendiente" el ticket sigue viniendo en
+      // resultado.respuesta (ver EmisionController::formatearEstadoTicket
+      // en el microservicio) — nunca se pierde entre reintentos.
+      emision_respuesta: resultado.respuesta ?? null,
+      emision_at: new Date().toISOString(),
+      cpe_hash: resultado.hash ?? null,
+      ...(rutas.xml ? { cpe_xml_url: rutas.xml } : {}),
+      ...(rutas.cdr ? { cpe_cdr_url: rutas.cdr } : {}),
     })
     .eq("id", transactionId);
 

@@ -27,7 +27,8 @@ if ($ruta === '/salud') {
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !in_array($ruta, ['/emitir', '/firmar'], true)) {
+$rutasValidas = ['/emitir', '/firmar', '/consultar-ticket'];
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !in_array($ruta, $rutasValidas, true)) {
     http_response_code(404);
     echo json_encode(['error' => 'ruta no encontrada']);
     exit;
@@ -43,6 +44,8 @@ if (!is_array($payload)) {
 }
 
 $controller = new EmisionController();
-$resultado = $controller->emitir($payload, soloFirmar: $ruta === '/firmar');
+$resultado = $ruta === '/consultar-ticket'
+    ? $controller->consultarTicket($payload)
+    : $controller->emitir($payload, soloFirmar: $ruta === '/firmar');
 
 echo json_encode($resultado);

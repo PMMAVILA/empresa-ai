@@ -109,4 +109,7 @@ const HAY_GREENTER = !!process.env.GREENTER_SERVICE_URL && !!process.env.GREENTE
 
 describe.skipIf(!HAY_GREENTER)("DirectoProvider — integración real (Tier A)", () => {
   it.todo("emite una factura de prueba contra SUNAT beta y obtiene un CDR aceptado");
+  it.todo(
+    "emite una boleta de prueba (Día 4) — queda 'pendiente' con ticket, y consultar() la deja 'aceptada'"
+  );
 });
