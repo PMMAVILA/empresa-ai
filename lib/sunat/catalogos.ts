@@ -51,6 +51,30 @@ export function documentoValidoParaFactura(docType: TipoDocumentoCliente): boole
 }
 
 /**
+ * Catálogo 09 — motivo de nota de crédito. Solo los más comunes; se
+ * amplía cuando un caso real pida uno que no está acá (ver el mismo
+ * criterio en services/greenter/src/NoteBuilder.php).
+ */
+export const MOTIVO_NOTA_CREDITO: Record<string, string> = {
+  "01": "Anulación de la operación",
+  "02": "Anulación por error en el RUC",
+  "03": "Corrección por error en la descripción",
+  "04": "Descuento global",
+  "05": "Descuento por ítem",
+  "06": "Devolución total",
+  "07": "Devolución por ítem",
+  "10": "Otros conceptos",
+};
+
+/** Catálogo 10 — motivo de nota de débito. */
+export const MOTIVO_NOTA_DEBITO: Record<string, string> = {
+  "01": "Intereses por mora",
+  "02": "Aumento en el valor",
+  "03": "Penalidades",
+  "10": "Otros conceptos",
+};
+
+/**
  * Valida que los totales de un comprobante sean coherentes con sus
  * ítems, con la tolerancia de redondeo (1 céntimo) que SUNAT acepta.
  * No reemplaza la validación de SUNAT — evita mandar un comprobante

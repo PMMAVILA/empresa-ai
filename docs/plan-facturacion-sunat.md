@@ -148,12 +148,42 @@ reutilizable (`document_series`, `customers.doc_type/doc_number`,
   Suite completa: 160/160 unit + 9/9 tools nuevos (2 todo), typecheck
   y lint PHP limpios.
 
-### Día 5 — Notas de crédito/débito y anulación
-- [ ] `generar_nota` (referencia a factura/boleta original) y
-      `generar_anulacion` (comunicación de baja) en el microservicio +
-      wiring en `directo.ts`.
-- **Test**: NC de prueba contra una factura de prueba emitida en el
-  Día 2; anulación de una boleta de prueba, verificar ticket + consulta.
+### Día 5 — Notas de crédito/débito y anulación ✅ (código); ⏳ (verificación real)
+- [x] Microservicio: `NoteBuilder` (nota de crédito/débito —
+      `Greenter\Model\Sale\Note`, referencia a la factura/boleta
+      original vía `tipDocAfectado`/`numDocfectado`, va por
+      `sendBill` síncrono igual que factura — reusa
+      `InvoiceBuilder::construirDetalle`/`montoEnLetras`, ahora
+      públicos). `/emitir` enruta `nota_credito`/`nota_debito` acá
+      automáticamente, mismo punto de entrada.
+      `VoidedBuilder` (comunicación de baja —
+      `Greenter\Model\Voided\Voided`) + nuevo endpoint `POST /anular`
+      — asíncrono como boleta, devuelve ticket, se resuelve con el
+      mismo `/consultar-ticket` de siempre.
+- [x] `lib/sunat/directo.ts`: `DirectoProvider.anular()`/
+      `consultarAnulacion()` implementados de verdad (antes tiraban
+      "no implementado"). `comprobanteAPayload` ahora manda los
+      campos de nota (`documentoQueModifica*`/`motivo`) al
+      microservicio.
+      `lib/sunat/catalogos.ts`: `MOTIVO_NOTA_CREDITO`/`MOTIVO_NOTA_DEBITO`
+      (Catálogo 09/10, solo los motivos más comunes — mismo criterio
+      que Cat.03/06/07 desde el Día 1).
+- **Fuera de alcance a propósito**: no se tocó el esquema de
+  `transactions` para modelar notas (`document_type` no incluye
+  `nota_credito`/`nota_debito` — el check constraint de
+  `0044a_venta_real.sql` sigue en boleta/factura/nota_venta/ticket).
+  `transaccionAComprobante()` sigue siendo solo para factura/boleta —
+  una nota necesita su propio armado (referencia a OTRA transacción,
+  no ítems propios) y no hay todavía un caso real de UI/agente que la
+  dispare. Cuando lo haya, se decide ahí cómo modelarla — no antes
+  (mismo criterio que "Fuera de alcance" del resto del plan).
+- **Test**: `NoteBuilder`/`VoidedBuilder` verificados sin red (arman
+  objetos válidos con tipoDoc/motivo/referencia correctos — mismo
+  nivel que Días 2 y 4). El round-trip real contra SUNAT beta sigue
+  bloqueado por lo mismo de siempre — sin deploy, no hay a quién
+  preguntarle. 2 `it.todo` nuevos en `tests/tools/sunat-directo.test.ts`.
+  Suite completa: 161/161 unit + 9/9 tools (4 todo), typecheck y lint
+  PHP limpios.
 
 ### Día 6 — Certificados, storage, UI de estado
 - [ ] UI en `/dashboard/org/[id]/settings` para subir certificado
@@ -278,3 +308,15 @@ bloqueó, próximo paso.)
   primero el round-trip real (factura del Día 2/3 y boleta del Día 4)
   contra SUNAT beta antes de seguir sumando código sin verificar
   contra el servicio real.
+- **2026-08-27 (check-in automático)**: verificado antes de empezar —
+  deploy sigue pendiente (0 servicios, sin commits nuevos del
+  usuario). Día 5 completo (ver arriba). **Punto de pausa
+  deliberado**: con Días 1-5 hechos, el microservicio ya cubre todo
+  el core (factura, boleta, notas, anulación) sin haber tocado nunca
+  SUNAT de verdad — seguir sumando código (Día 6, certificados/UI) sin
+  haber validado el round-trip real empieza a acumular riesgo en vez
+  de reducirlo. Recomendación para el próximo check-in: si sigue sin
+  deploy, seguir igual con el Día 6 (UI de certificados no depende de
+  esto y sí tiene valor propio verificable en el navegador), pero NO
+  Días 7-8 (esos si dependen de producción/hardening real) hasta que
+  haya al menos una emisión real confirmada.

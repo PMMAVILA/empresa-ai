@@ -112,4 +112,8 @@ describe.skipIf(!HAY_GREENTER)("DirectoProvider — integración real (Tier A)",
   it.todo(
     "emite una boleta de prueba (Día 4) — queda 'pendiente' con ticket, y consultar() la deja 'aceptada'"
   );
+  it.todo("emite una nota de crédito de prueba (Día 5) contra la factura del Día 2/3");
+  it.todo(
+    "anula() una boleta de prueba (Día 5) — queda 'pendiente' con ticket, y consultarAnulacion() la resuelve"
+  );
 });

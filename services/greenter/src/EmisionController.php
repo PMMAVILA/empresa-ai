@@ -32,12 +32,21 @@ final class EmisionController
             }
         }
 
-        if (($payload['comprobante']['tipo'] ?? null) === 'boleta') {
+        $tipo = $payload['comprobante']['tipo'] ?? null;
+
+        if ($tipo === 'boleta') {
             return $this->emitirBoletaPorResumen($payload);
         }
 
         try {
-            $invoice = InvoiceBuilder::construir($payload['empresa'], $payload['comprobante']);
+            // Factura y nota de crédito/débito van por el mismo
+            // camino síncrono (sendBill) — solo cambia qué clase de
+            // Greenter se construye. Note implementa DocumentInterface
+            // igual que Invoice, así que see->send()/getXmlSigned()
+            // no distinguen.
+            $invoice = in_array($tipo, ['nota_credito', 'nota_debito'], true)
+                ? NoteBuilder::construir($payload['empresa'], $payload['comprobante'])
+                : InvoiceBuilder::construir($payload['empresa'], $payload['comprobante']);
         } catch (\Throwable $e) {
             return $this->errorValidacion('comprobante mal formado: ' . $e->getMessage());
         }
@@ -174,9 +183,76 @@ final class EmisionController
     }
 
     /**
+     * Comunicación de baja — anula una factura/boleta ya aceptada
+     * por SUNAT (a diferencia de una nota de crédito, que corrige el
+     * monto pero no borra el comprobante). Asíncrona igual que el
+     * resumen de boletas: devuelve un ticket, se resuelve con
+     * /consultar-ticket.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    public function anular(array $payload): array
+    {
+        foreach (['credenciales', 'empresa', 'tipoDocumento', 'serie', 'numero', 'motivo'] as $campo) {
+            if (!isset($payload[$campo])) {
+                return $this->errorValidacion("falta el campo \"$campo\" en el request");
+            }
+        }
+
+        try {
+            // El correlativo de la comunicación de baja en sí — un
+            // valor por día alcanza (SUNAT permite reusar), acá se
+            // deriva de serie+número de lo que se anula para no
+            // necesitar un contador aparte.
+            $correlativo = (string) $payload['numero'];
+            $voided = VoidedBuilder::construir(
+                $payload['empresa'],
+                (string) $payload['tipoDocumento'],
+                (string) $payload['serie'],
+                (string) $payload['numero'],
+                (string) $payload['motivo'],
+                $correlativo
+            );
+        } catch (\Throwable $e) {
+            return $this->errorValidacion('comunicación de baja mal formada: ' . $e->getMessage());
+        }
+
+        try {
+            $see = SeeFactory::construir($payload['credenciales']);
+        } catch (\Throwable $e) {
+            return $this->errorValidacion('credenciales inválidas: ' . $e->getMessage());
+        }
+
+        try {
+            $result = $see->send($voided);
+        } catch (\Throwable $e) {
+            return [
+                'estado' => 'pendiente',
+                'error' => 'no se pudo contactar a SUNAT: ' . $e->getMessage(),
+            ];
+        }
+
+        if ($result === null || !$result->isSuccess()) {
+            $error = $result?->getError();
+
+            return [
+                'estado' => 'rechazado',
+                'respuesta' => $error === null ? null : ['codigo' => $error->getCode(), 'mensaje' => $error->getMessage()],
+                'error' => $error?->getMessage() ?? 'SUNAT rechazó la comunicación de baja sin detalle',
+            ];
+        }
+
+        return [
+            'estado' => 'pendiente',
+            'respuesta' => ['ticket' => $result->getTicket()],
+        ];
+    }
+
+    /**
      * Consulta el estado de un ticket de resumen (boleta) o de
-     * anulación (Día 5). Mismo formato de respuesta que /emitir —
-     * quien llama no necesita tratarlo distinto.
+     * anulación. Mismo formato de respuesta que /emitir — quien llama
+     * no necesita tratarlo distinto.
      *
      * @param array<string, mixed> $payload
      * @return array<string, mixed>

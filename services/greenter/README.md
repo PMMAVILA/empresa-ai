@@ -19,16 +19,22 @@ Todos requieren `Authorization: Bearer $GREENTER_SERVICE_TOKEN`
 
 - `GET /salud` — liveness check, sin lógica de negocio.
 - `POST /emitir` — arma, firma y envía el comprobante a SUNAT. Un
-  único punto de entrada para factura y boleta — internamente boleta
-  se enruta a un resumen diario (RC) en vez de `sendBill` directo
-  (SUNAT lo exige así), pero quien llama no necesita saberlo.
+  único punto de entrada para factura, boleta y nota de crédito/débito
+  — internamente boleta se enruta a un resumen diario (RC) en vez de
+  `sendBill` directo (SUNAT lo exige así), notas van por `sendBill`
+  igual que factura; quien llama no necesita saber la diferencia.
 - `POST /firmar` — arma y firma, **sin enviar** a SUNAT. Para debug y
   para probar el pipeline de construcción del XML sin depender de la
   red hacia SUNAT (útil en entornos con egress restringido). Solo
-  factura/boleta directa, no resumen.
-- `POST /consultar-ticket` — consulta el estado de un ticket SUNAT
-  (el que devuelve `/emitir` para una boleta, en `respuesta.ticket`).
-  Body: `{ "credenciales": {...}, "ticket": "..." }`.
+  factura/boleta/nota directa, no resumen ni baja.
+- `POST /consultar-ticket` — consulta el estado de un ticket SUNAT (el
+  que devuelve `/emitir` para una boleta, o `/anular`, en
+  `respuesta.ticket`). Body: `{ "credenciales": {...}, "ticket": "..." }`.
+- `POST /anular` — comunicación de baja: anula una factura/boleta ya
+  aceptada por SUNAT (a diferencia de una nota de crédito, que
+  corrige el monto sin borrar el comprobante). Asíncrona, devuelve
+  ticket igual que una boleta. Body:
+  `{ "credenciales": {...}, "empresa": {...}, "tipoDocumento": "factura"|"boleta", "serie": "F001", "numero": 1, "motivo": "..." }`.
 
 ### Body de `/emitir` y `/firmar`
 
@@ -48,7 +54,7 @@ Todos requieren `Authorization: Bearer $GREENTER_SERVICE_TOKEN`
     "provincia": "...", "distrito": "..."
   },
   "comprobante": {
-    "tipo": "factura" | "boleta",
+    "tipo": "factura" | "boleta" | "nota_credito" | "nota_debito",
     "serie": "F001", "numero": 1,
     "tipoOperacion": "0101",
     "fechaEmision": "2026-08-25",
@@ -70,6 +76,13 @@ Todos requieren `Authorization: Bearer $GREENTER_SERVICE_TOKEN`
   }
 }
 ```
+
+Solo para `tipo: "nota_credito"`/`"nota_debito"`, el `comprobante`
+lleva además `documentoQueModificaTipo` (`"factura"`|`"boleta"`),
+`documentoQueModificaSerie`, `documentoQueModificaNumero` y `motivo`
+(Catálogo 09 nota de crédito / 10 nota de débito — ver
+`MOTIVO_NOTA_CREDITO`/`MOTIVO_NOTA_DEBITO` en `lib/sunat/catalogos.ts`)
+— los cuatro obligatorios ahí, ignorados para factura/boleta.
 
 Nota: `clienteTipoDocumentoSunat` ya viene con el código SUNAT (Cat.
 06), no el `doc_type` legible de la base (`ruc`/`dni`/...) — el mapeo
@@ -107,13 +120,16 @@ con ese mismo ticket devuelve `"pendiente"` (con el ticket de vuelta,
 para reintentar) mientras sigue en proceso, o `"aceptado"`/`"rechazado"`
 con el CDR ya resuelto.
 
-## Alcance actual (Día 4)
+## Alcance actual (Día 5)
 
-Factura/boleta al contado — sin descuentos, cargos, percepción,
-detracción ni guía embebida. Boletas van por resumen diario de una
-sola boleta por resumen (agrupar varias en un mismo RC es una
-optimización de volumen, no un requisito). Notas de crédito/débito y
-la comunicación de baja (anulación) llegan en el Día 5.
+Factura/boleta/nota de crédito/débito al contado — sin descuentos,
+cargos, percepción, detracción ni guía embebida. Boletas van por
+resumen diario de una sola boleta por resumen (agrupar varias en un
+mismo RC es una optimización de volumen, no un requisito). La
+comunicación de baja solo cubre factura/boleta (una nota de crédito
+corrige el monto sin necesitar baja). Guías de remisión no están
+contempladas — SUNAT las mueve por una API REST distinta, no por este
+protocolo SOAP.
 
 ## Verificado / no verificado en este entorno
 

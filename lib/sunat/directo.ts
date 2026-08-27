@@ -314,12 +314,44 @@ export class DirectoProvider implements ComprobanteProvider {
     return jsonAResultadoEmision(json);
   }
 
-  async anular(_ref: ComprobanteRef, _motivo: string): Promise<ResultadoAnulacion> {
-    throw new Error("anular() todavía no implementado — Día 5 del plan.");
+  /**
+   * Comunicación de baja — anula una factura/boleta ya aceptada por
+   * SUNAT (para corregir el monto sin borrar el comprobante, usar una
+   * nota de crédito en su lugar — ver `emitir()` con
+   * `tipo: "nota_credito"`). Asíncrona: devuelve un ticket, se
+   * resuelve con `consultarAnulacion()`.
+   */
+  async anular(ref: ComprobanteRef, motivo: string): Promise<ResultadoAnulacion> {
+    const [credenciales, empresa] = await Promise.all([
+      this.cargarCredenciales(ref.organizationId),
+      this.cargarEmpresa(ref.organizationId),
+    ]);
+
+    const json = await llamarGreenter("/anular", {
+      credenciales,
+      empresa,
+      tipoDocumento: ref.tipo,
+      serie: ref.serie,
+      numero: ref.numero,
+      motivo,
+    });
+
+    const respuesta = json.respuesta as Record<string, unknown> | null | undefined;
+    return {
+      ticket: (respuesta?.ticket as string | undefined) ?? "",
+      estado: json.estado as EstadoEmision,
+      respuesta: respuesta ?? undefined,
+    };
   }
 
-  async consultarAnulacion(_organizationId: string, _ticket: string): Promise<ResultadoAnulacion> {
-    throw new Error("consultarAnulacion() todavía no implementado — Día 5 del plan.");
+  async consultarAnulacion(organizationId: string, ticket: string): Promise<ResultadoAnulacion> {
+    const credenciales = await this.cargarCredenciales(organizationId);
+    const json = await llamarGreenter("/consultar-ticket", { credenciales, ticket });
+    return {
+      ticket,
+      estado: json.estado as EstadoEmision,
+      respuesta: (json.respuesta as Record<string, unknown> | null) ?? undefined,
+    };
   }
 
   private async cargarEmpresa(organizationId: string): Promise<EmpresaEmisora> {
@@ -422,6 +454,10 @@ function comprobanteAPayload(c: Comprobante) {
     totalIgv: c.totalIgv,
     total: c.total,
     codigoUnico: c.codigoUnico,
+    documentoQueModificaTipo: c.documentoQueModificaTipo,
+    documentoQueModificaSerie: c.documentoQueModificaSerie,
+    documentoQueModificaNumero: c.documentoQueModificaNumero,
+    motivo: c.motivo,
     items: c.items.map((i) => ({
       codigo: undefined,
       descripcion: i.descripcion,

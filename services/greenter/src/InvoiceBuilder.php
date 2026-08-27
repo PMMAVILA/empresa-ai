@@ -85,7 +85,7 @@ final class InvoiceBuilder
         return $invoice;
     }
 
-    private static function construirDetalle(array $item): SaleDetail
+    public static function construirDetalle(array $item): SaleDetail
     {
         return (new SaleDetail())
             ->setCodProducto($item['codigo'] ?? null)
@@ -108,7 +108,7 @@ final class InvoiceBuilder
      * redondeo simple alcanza para el Día 2. Reemplazar por un
      * conversor número→letras real antes de producción.
      */
-    private static function montoEnLetras(float $total): string
+    public static function montoEnLetras(float $total): string
     {
         $entero = (int) floor($total);
         $centimos = (int) round(($total - $entero) * 100);

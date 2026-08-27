@@ -10,6 +10,8 @@ import {
   CATALOGO_06_POR_DOC_TYPE,
   TIPO_AFECTACION_IGV,
   UNIDAD_MEDIDA,
+  MOTIVO_NOTA_CREDITO,
+  MOTIVO_NOTA_DEBITO,
 } from "@/lib/sunat/catalogos";
 
 describe("documentoValidoParaFactura", () => {
@@ -60,5 +62,10 @@ describe("catálogos", () => {
   it("tiene entradas para los códigos que el esquema usa por defecto", () => {
     expect(TIPO_AFECTACION_IGV["10"]).toBeDefined(); // transaction_items default
     expect(UNIDAD_MEDIDA["NIU"]).toBeDefined(); // units default
+  });
+
+  it("tiene los motivos de nota más comunes (Día 5)", () => {
+    expect(MOTIVO_NOTA_CREDITO["06"]).toBe("Devolución total");
+    expect(MOTIVO_NOTA_DEBITO["01"]).toBe("Intereses por mora");
   });
 });
