@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon, type IconName } from "./Icon";
 import type { OrgSection } from "./OrgShell";
 
-export type SettingsTab = "plan" | "team" | "locations" | "preferences" | "audit";
+export type SettingsTab = "plan" | "team" | "facturacion" | "locations" | "preferences" | "audit";
 
 /**
  * Las cinco pantallas de configuración de una organización.
@@ -21,6 +21,7 @@ const TABS: {
 }[] = [
   { key: "plan", label: "Plan", icon: "layout", path: "/settings", permiso: "settings" },
   { key: "team", label: "Equipo", icon: "users", path: "/settings/team", permiso: "settings" },
+  { key: "facturacion", label: "Facturación", icon: "shield", path: "/settings/facturacion", permiso: "settings" },
   { key: "locations", label: "Sedes", icon: "grip", path: "/locations", permiso: "locations" },
   { key: "preferences", label: "Preferencias", icon: "cog", path: "/preferences", permiso: "preferences" },
   { key: "audit", label: "Auditoría", icon: "shield", path: "/audit", permiso: "audit" },

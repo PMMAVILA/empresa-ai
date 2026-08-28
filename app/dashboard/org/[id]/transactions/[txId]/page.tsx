@@ -4,7 +4,7 @@ import OrgShell from "@/components/OrgShell";
 import Field from "@/components/Field";
 import { PageHead, ErrorBanner, Panel, Empty } from "@/components/Page";
 import { DeleteButton } from "@/components/DeleteButton";
-import { addPayment, updateTransaction, deleteTransaction } from "../actions";
+import { addPayment, updateTransaction, deleteTransaction, emitirComprobante, consultarComprobante } from "../actions";
 import { uploadDocument } from "../../documents/actions";
 import { money } from "@/lib/money";
 
@@ -28,7 +28,7 @@ export default async function TransactionDetailPage(
   const { data: tx } = await supabase
     .from("transactions")
     .select(
-      "id, type, transaction_date, total, currency, description, customers(name), suppliers(name)"
+      "id, type, transaction_date, total, currency, description, customers(name), suppliers(name), document_type, document_series, document_number, emision_estado, emision_error, emision_respuesta, cpe_hash, cpe_xml_url, cpe_cdr_url"
     )
     .eq("id", params.txId)
     .single();
@@ -62,6 +62,21 @@ export default async function TransactionDetailPage(
       return { ...d, signedUrl: signed?.signedUrl ?? null };
     })
   );
+
+  // Facturación electrónica SUNAT (Día 6) — solo factura/boleta pasan
+  // por SUNAT; nota_venta/ticket no tienen nada que mostrar acá.
+  const esComprobanteElectronico =
+    tx.document_type === "factura" || tx.document_type === "boleta";
+  const [xmlUrl, cdrUrl] = esComprobanteElectronico
+    ? await Promise.all([
+        tx.cpe_xml_url
+          ? supabase.storage.from("comprobantes").createSignedUrl(tx.cpe_xml_url, 300)
+          : Promise.resolve({ data: null }),
+        tx.cpe_cdr_url
+          ? supabase.storage.from("comprobantes").createSignedUrl(tx.cpe_cdr_url, 300)
+          : Promise.resolve({ data: null }),
+      ]).then(([x, c]) => [x.data?.signedUrl ?? null, c.data?.signedUrl ?? null])
+    : [null, null];
 
   const ingreso = tx.type === "income";
   const moneda = (tx as any).currency ?? undefined;
@@ -217,7 +232,71 @@ export default async function TransactionDetailPage(
             <button type="submit" className="btn-hud mt-1">Adjuntar documento</button>
           </form>
         </Panel>
+
+        {esComprobanteElectronico && (
+          <Panel title="Comprobante electrónico (SUNAT)" icon="shield">
+            <div className="relative z-10 flex flex-col gap-2">
+              <div className="row-t">
+                {tx.document_series && tx.document_number
+                  ? `${tx.document_type === "boleta" ? "Boleta" : "Factura"} ${tx.document_series}-${tx.document_number}`
+                  : "Sin serie/número asignados todavía"}
+              </div>
+              <EstadoComprobante estado={tx.emision_estado} />
+              {tx.emision_error && (
+                <p className="row-s" style={{ color: "var(--spark)" }}>
+                  {tx.emision_error}
+                </p>
+              )}
+              {(xmlUrl || cdrUrl) && (
+                <div className="row-s flex gap-3">
+                  {xmlUrl && (
+                    <a href={xmlUrl} target="_blank" rel="noreferrer">
+                      XML firmado
+                    </a>
+                  )}
+                  {cdrUrl && (
+                    <a href={cdrUrl} target="_blank" rel="noreferrer">
+                      CDR de SUNAT
+                    </a>
+                  )}
+                </div>
+              )}
+              <div className="mt-2 flex gap-2">
+                {(!tx.emision_estado || tx.emision_estado === "rechazado") && (
+                  <form action={emitirComprobante.bind(null, params.id, params.txId)}>
+                    <button type="submit" className="btn-hud btn-hud-primary">
+                      {tx.emision_estado === "rechazado" ? "Reintentar emisión" : "Emitir a SUNAT"}
+                    </button>
+                  </form>
+                )}
+                {tx.emision_estado === "pendiente" && (
+                  <form action={consultarComprobante.bind(null, params.id, params.txId)}>
+                    <button type="submit" className="btn-hud">
+                      Consultar estado
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          </Panel>
+        )}
       </div>
     </OrgShell>
+  );
+}
+
+function EstadoComprobante({ estado }: { estado: string | null }) {
+  const labels: Record<string, { texto: string; clase: string }> = {
+    aceptado: { texto: "✅ Aceptado por SUNAT", clase: "pos" },
+    rechazado: { texto: "❌ Rechazado", clase: "neg" },
+    pendiente: { texto: "⏳ Pendiente (en proceso en SUNAT)", clase: "" },
+    enviando: { texto: "⏳ Enviando…", clase: "" },
+  };
+  const info = estado ? labels[estado] : null;
+
+  return (
+    <div className={`row-v ${info?.clase ?? ""}`}>
+      {info?.texto ?? "Sin emitir todavía"}
+    </div>
   );
 }

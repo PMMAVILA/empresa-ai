@@ -185,15 +185,34 @@ reutilizable (`document_series`, `customers.doc_type/doc_number`,
   Suite completa: 161/161 unit + 9/9 tools (4 todo), typecheck y lint
   PHP limpios.
 
-### Día 6 — Certificados, storage, UI de estado
-- [ ] UI en `/dashboard/org/[id]/settings` para subir certificado
-      digital (.pfx) y credenciales SOL — cifrado en reposo (pgsodium o
-      cifrado en la capa de aplicación antes de guardar).
-- [ ] UI de estado del comprobante en la vista de transacción
-      (enlaces a XML/PDF/CDR, estado SUNAT, reintentar si falló).
-- **Test**: subir certificado de prueba, confirmar que no queda en
-  texto plano en la base (inspección directa de la fila); flujo
-  completo en navegador (emitir → ver estado → descargar XML/CDR).
+### Día 6 — Certificados, storage, UI de estado ✅ (código+build); ⏳ (flujo real en navegador)
+- [x] Nueva pestaña "Facturación" en `/dashboard/org/[id]/settings/facturacion`
+      (owner/admin solo): panel de **datos fiscales** (RUC, razón
+      social, ubigeo — hasta hoy no había ninguna UI para esto,
+      aunque la RPC `update_organization_fiscal` y las columnas
+      existían desde el Día 3; se extendió la RPC — migración 0058 —
+      para cubrir ubigueo/departamento/provincia/distrito) y panel de
+      **credenciales SUNAT** (usuario/clave SOL + certificado .pfx +
+      su contraseña) — se cifran en el server action antes de tocar
+      la base (`lib/sunat/crypto.ts`, AES-256-GCM), nunca en texto
+      plano. Clave SOL y certificado son opcionales en cada guardado
+      (dejar vacío = no cambiarlos, se omiten del upsert en vez de
+      pisarse con vacío).
+- [x] Panel "Comprobante electrónico (SUNAT)" en la vista de
+      transacción — estado (sin emitir/pendiente/aceptado/rechazado),
+      error si lo hay, enlaces a XML firmado y CDR (URLs firmadas de
+      Storage, 5 min), botón "Emitir a SUNAT"/"Reintentar" (llama
+      `emitirTransaccion`) o "Consultar estado" si quedó pendiente
+      (llama `consultarTransaccion`) — solo visible para
+      factura/boleta, nota_venta/ticket no pasan por SUNAT.
+- **Test**: `npm run build` (Next.js/Turbopack) compila limpio con la
+  ruta nueva registrada — primera verificación real "en la app" que
+  este plan logra, sin depender del deploy bloqueado. No se pudo
+  probar el flujo completo en navegador de verdad (sin sesión de
+  Supabase autenticada en este sandbox) ni confirmar en vivo que el
+  cifrado se guarda bien en la fila — eso sí quedó cubierto
+  indirectamente por los tests de `sunat-crypto.test.ts` (Día 1) que
+  prueban el mismo cifrado que usan estas acciones.
 
 ### Día 7 — Producción
 - [ ] Checklist legal: certificado vigente, clave SOL secundaria con
@@ -320,3 +339,17 @@ bloqueó, próximo paso.)
   esto y sí tiene valor propio verificable en el navegador), pero NO
   Días 7-8 (esos si dependen de producción/hardening real) hasta que
   haya al menos una emisión real confirmada.
+- **2026-08-28 (check-in automático)**: verificado antes de empezar —
+  deploy sigue pendiente (0 servicios, sin commits nuevos del
+  usuario). Día 6 completo, siguiendo la recomendación de ayer (UI de
+  certificados no depende del deploy). Novedad: por primera vez en
+  este plan hubo verificación real "en la app" —
+  `npm run build` compila la ruta nueva sin errores, no solo tests
+  aislados. **El punto de pausa sigue en pie y ahora es más fuerte**:
+  con Días 1-6 completos, el sistema entero (backend + UI) está
+  construido y nunca se probó contra SUNAT real. Próximo check-in: NO
+  avanzar a los Días 7-8 (dependen de producción/hardening real) sin
+  el deploy — si sigue bloqueado, usar el tiempo para revisar/pulir lo
+  ya construido (ej. una pasada de `/code-review` sobre
+  `lib/sunat/` y `services/greenter/`) en vez de seguir sumando
+  superficie sin verificar.

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { friendlyDeleteError } from "@/lib/supabase/errors";
 import { calcularAjustes, type AjusteCalculado } from "@/lib/campaigns/engine";
 import { cargarCampanasVigentes } from "@/lib/campaigns/load";
+import { emitirTransaccion, consultarTransaccion } from "@/lib/sunat/directo";
 
 /** IGV general del Perú. Un solo lugar para cuando cambie o cuando
  *  haya que hacerlo configurable por organización. */
@@ -187,4 +188,39 @@ export async function deleteTransaction(orgId: string, txId: string) {
 
   revalidatePath(`/dashboard/org/${orgId}/transactions`);
   redirect(`/dashboard/org/${orgId}/transactions`);
+}
+
+// Facturación electrónica SUNAT (docs/plan-facturacion-sunat.md,
+// Día 6). Errores de emitirTransaccion/consultarTransaccion son
+// mensajes ya pensados para mostrarse (credenciales faltantes, RUC
+// del cliente inválido, etc.) — se redirige con el mensaje tal cual,
+// no se pierde silencioso ni se degrada a un genérico.
+export async function emitirComprobante(orgId: string, txId: string) {
+  const supabase = await createClient();
+
+  try {
+    await emitirTransaccion(supabase, orgId, txId);
+  } catch (e) {
+    redirect(
+      `/dashboard/org/${orgId}/transactions/${txId}?error=` +
+        encodeURIComponent((e as Error).message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/transactions/${txId}`);
+}
+
+export async function consultarComprobante(orgId: string, txId: string) {
+  const supabase = await createClient();
+
+  try {
+    await consultarTransaccion(supabase, orgId, txId);
+  } catch (e) {
+    redirect(
+      `/dashboard/org/${orgId}/transactions/${txId}?error=` +
+        encodeURIComponent((e as Error).message)
+    );
+  }
+
+  revalidatePath(`/dashboard/org/${orgId}/transactions/${txId}`);
 }
