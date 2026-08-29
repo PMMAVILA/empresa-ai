@@ -262,12 +262,19 @@ export default async function TransactionDetailPage(
                 </div>
               )}
               <div className="mt-2 flex gap-2">
-                {(!tx.emision_estado || tx.emision_estado === "rechazado") && (
+                {(!tx.emision_estado ||
+                  tx.emision_estado === "rechazado" ||
+                  tx.emision_estado === "enviando") && (
                   <form action={emitirComprobante.bind(null, params.id, params.txId)}>
                     <button type="submit" className="btn-hud btn-hud-primary">
-                      {tx.emision_estado === "rechazado" ? "Reintentar emisión" : "Emitir a SUNAT"}
+                      {tx.emision_estado ? "Reintentar emisión" : "Emitir a SUNAT"}
                     </button>
                   </form>
+                )}
+                {tx.emision_estado === "enviando" && (
+                  <p className="row-s self-center" style={{ color: "var(--ink-3)" }}>
+                    Si quedó así mucho tiempo (por un corte de red), reintentar es seguro.
+                  </p>
                 )}
                 {tx.emision_estado === "pendiente" && (
                   <form action={consultarComprobante.bind(null, params.id, params.txId)}>

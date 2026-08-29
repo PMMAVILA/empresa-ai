@@ -274,8 +274,14 @@ final class EmisionController
         try {
             $status = $see->getStatus((string) $payload['ticket']);
         } catch (\Throwable $e) {
+            // Igual que el "98 en proceso" de formatearEstadoTicket: se
+            // devuelve el ticket de vuelta en 'respuesta' para que
+            // lib/sunat/directo.ts nunca lo pierda entre reintentos —
+            // sin esto, un timeout de red acá dejaba la transacción
+            // "pendiente" sin ticket guardado, imposible de reconsultar.
             return [
                 'estado' => 'pendiente',
+                'respuesta' => ['ticket' => (string) $payload['ticket']],
                 'error' => 'no se pudo consultar el ticket: ' . $e->getMessage(),
             ];
         }

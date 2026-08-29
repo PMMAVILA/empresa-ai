@@ -26,7 +26,7 @@ import type {
   TipoComprobante,
 } from "./provider";
 import type { TipoDocumentoCliente } from "./catalogos";
-import { CATALOGO_06_POR_DOC_TYPE, totalesCoherentes } from "./catalogos";
+import { CATALOGO_06_POR_DOC_TYPE, totalesCoherentes, documentoValidoParaFactura } from "./catalogos";
 import { descifrar, descifrarTexto, hexByteaABuffer, type ValorCifrado } from "./crypto";
 
 // ── 1. Mapeo puro: transacción de la base → Comprobante ──────────
@@ -113,7 +113,7 @@ export function transaccionAComprobante(tx: TransaccionFuente): Comprobante {
     );
   }
   const clienteTipoDocumento = tx.clienteTipoDocumento as TipoDocumentoCliente;
-  if (tipo === "factura" && clienteTipoDocumento !== "ruc") {
+  if (tipo === "factura" && !documentoValidoParaFactura(clienteTipoDocumento)) {
     throw new Error("una factura exige RUC del cliente (customer_doc_type = 'ruc')");
   }
   if (!tx.clienteNumeroDocumento) {
@@ -209,6 +209,7 @@ interface EmpresaEmisora {
 
 interface CredencialesDescifradas {
   ambiente: "beta" | "produccion";
+  ruc: string;
   solUsuario: string;
   solClave: string;
   certificadoPfxBase64: string;
@@ -393,12 +394,20 @@ export class DirectoProvider implements ComprobanteProvider {
   }
 
   private async cargarCredenciales(organizationId: string): Promise<CredencialesDescifradas> {
+    // El RUC no vive en esta tabla (0055_sunat_directo_credenciales.sql:
+    // "no se repite acá — ya vive en organizations.ruc") — se trae acá
+    // con un join, porque SeeFactory::construir() (PHP) SÍ lo necesita
+    // en `credenciales.ruc` para autenticar con SUNAT
+    // (setClaveSOL($ruc, ...)), y esta función es la única que arma el
+    // objeto `credenciales` que se manda a los cuatro endpoints
+    // (/emitir, /consultar-ticket, /anular).
     const { data, error } = (await this.supabase
       .from("organization_sunat_credentials")
       .select(
         "ambiente, sol_usuario, sol_clave_cifrada, sol_clave_iv, sol_clave_tag, " +
           "certificado_pfx_cifrado, certificado_pfx_iv, certificado_pfx_tag, " +
-          "certificado_clave_cifrada, certificado_clave_iv, certificado_clave_tag"
+          "certificado_clave_cifrada, certificado_clave_iv, certificado_clave_tag, " +
+          "organizations(ruc)"
       )
       .eq("organization_id", organizationId)
       .maybeSingle()) as { data: any; error: { message: string } | null };
@@ -413,6 +422,10 @@ export class DirectoProvider implements ComprobanteProvider {
     if (!data.certificado_pfx_cifrado || !data.certificado_clave_cifrada) {
       throw new Error("la organización no tiene certificado digital cargado todavía.");
     }
+    const ruc = (Array.isArray(data.organizations) ? data.organizations[0] : data.organizations)?.ruc;
+    if (!ruc) {
+      throw new Error("la organización no tiene RUC configurado (pestaña Facturación → Datos fiscales).");
+    }
 
     const valor = (cifrado: unknown, iv: unknown, tag: unknown): ValorCifrado => ({
       cifrado: hexByteaABuffer(cifrado as string),
@@ -422,6 +435,7 @@ export class DirectoProvider implements ComprobanteProvider {
 
     return {
       ambiente: data.ambiente as "beta" | "produccion",
+      ruc,
       solUsuario: data.sol_usuario,
       solClave: descifrarTexto(valor(data.sol_clave_cifrada, data.sol_clave_iv, data.sol_clave_tag)),
       certificadoPfxBase64: descifrar(
@@ -578,7 +592,7 @@ export async function emitirTransaccion(
     .from("transactions")
     .update({
       emision_estado: resultado.estado,
-      emision_error: resultado.error ?? null,
+      emision_error: combinarError(resultado.error, rutas.avisos),
       emision_respuesta: resultado.respuesta ?? null,
       emision_at: new Date().toISOString(),
       cpe_hash: resultado.hash ?? null,
@@ -633,7 +647,7 @@ export async function consultarTransaccion(
     .from("transactions")
     .update({
       emision_estado: resultado.estado,
-      emision_error: resultado.error ?? null,
+      emision_error: combinarError(resultado.error, rutas.avisos),
       // Mientras siga "pendiente" el ticket sigue viniendo en
       // resultado.respuesta (ver EmisionController::formatearEstadoTicket
       // en el microservicio) — nunca se pierde entre reintentos.
@@ -648,20 +662,40 @@ export async function consultarTransaccion(
   return resultado;
 }
 
+/** Junta el error de SUNAT (si lo hay) con los avisos de subirArchivos, sin perder ninguno. */
+function combinarError(error: string | undefined, avisos: string[]): string | null {
+  const partes = [error, ...avisos].filter((p): p is string => !!p);
+  return partes.length > 0 ? partes.join(" · ") : null;
+}
+
+/**
+ * Sube XML/CDR a Storage. Un fallo acá NO significa que SUNAT haya
+ * rechazado el comprobante (son cosas independientes) — por eso no
+ * cambia `estado` — pero silenciarlo del todo dejaba comprobantes
+ * "aceptado" con el XML/CDR perdidos y ninguna señal de que pasó.
+ * `avisos` se agrega a `emision_error` (aunque el estado sea
+ * "aceptado") para que quede visible en el panel de la transacción.
+ */
 async function subirArchivos(
   supabase: SupabaseClient,
   organizationId: string,
   transactionId: string,
   resultado: ResultadoEmision
-): Promise<{ xml?: string; cdr?: string }> {
+): Promise<{ xml?: string; cdr?: string; avisos: string[] }> {
   const rutas: { xml?: string; cdr?: string } = {};
+  const avisos: string[] = [];
 
   if (resultado.xml) {
     const path = `${organizationId}/${transactionId}.xml`;
     const { error } = await supabase.storage
       .from("comprobantes")
       .upload(path, resultado.xml, { contentType: "application/xml", upsert: true });
-    if (!error) rutas.xml = path;
+    if (error) {
+      console.error(`[sunat] no se pudo subir el XML de ${transactionId}:`, error.message);
+      avisos.push(`no se pudo guardar el XML en Storage: ${error.message}`);
+    } else {
+      rutas.xml = path;
+    }
   }
 
   if (resultado.cdr) {
@@ -669,8 +703,13 @@ async function subirArchivos(
     const { error } = await supabase.storage
       .from("comprobantes")
       .upload(path, resultado.cdr, { contentType: "application/zip", upsert: true });
-    if (!error) rutas.cdr = path;
+    if (error) {
+      console.error(`[sunat] no se pudo subir el CDR de ${transactionId}:`, error.message);
+      avisos.push(`no se pudo guardar el CDR en Storage: ${error.message}`);
+    } else {
+      rutas.cdr = path;
+    }
   }
 
-  return rutas;
+  return { ...rutas, avisos };
 }

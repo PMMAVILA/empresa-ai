@@ -96,10 +96,21 @@ final class InvoiceBuilder
             ->setMtoPrecioUnitario((float) $item['precioUnitario'])
             ->setMtoValorVenta((float) $item['subtotal'])
             ->setMtoBaseIgv((float) $item['subtotal'])
-            ->setPorcentajeIgv(18.00)
+            ->setPorcentajeIgv(self::porcentajeIgv((string) $item['tipoAfectacionIgv']))
             ->setIgv((float) $item['igv'])
             ->setTipAfeIgv((string) $item['tipoAfectacionIgv'])
             ->setTotalImpuestos((float) $item['igv']);
+    }
+
+    /**
+     * 18% solo para gravado (Catálogo 07: códigos "10"-"19") — un
+     * ítem exonerado/inafecto (20-39) tiene igv=0 pero antes seguía
+     * mandando 18.00 acá, una inconsistencia que SUNAT puede rechazar
+     * (o peor, aceptar con un XML que no refleja la realidad).
+     */
+    private static function porcentajeIgv(string $tipoAfectacionIgv): float
+    {
+        return str_starts_with($tipoAfectacionIgv, '1') ? 18.00 : 0.00;
     }
 
     /**

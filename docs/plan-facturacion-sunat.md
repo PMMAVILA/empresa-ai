@@ -353,3 +353,44 @@ bloqueó, próximo paso.)
   ya construido (ej. una pasada de `/code-review` sobre
   `lib/sunat/` y `services/greenter/`) en vez de seguir sumando
   superficie sin verificar.
+- **2026-08-29 (check-in automático)**: deploy sigue pendiente (0
+  servicios). Siguiendo la recomendación de ayer: en vez de avanzar a
+  Días 7-8, corrí `/code-review` sobre `lib/sunat/` y
+  `services/greenter/` — validó por completo la decisión de haber
+  pausado antes de seguir construyendo. Encontró 6 problemas reales,
+  todos corregidos hoy:
+  1. **Crítico** — `cargarCredenciales()` nunca mandaba el RUC al
+     microservicio (`SeeFactory.php` lo necesita para
+     `setClaveSOL()`). Con esto sin corregir, **toda** emisión real
+     habría fallado la autenticación SOL contra SUNAT — el bug
+     perfecto para no descubrir hasta el peor momento posible (recién
+     al probar contra SUNAT real). Corregido con un join a
+     `organizations.ruc` en la misma consulta.
+  2. Pérdida del ticket de boleta/anulación si `getStatus()` fallaba
+     por un corte de red transitorio — dejaba la transacción
+     "pendiente" sin ticket, imposible de reconsultar sin arreglo
+     manual en la base. Corregido: el ticket se devuelve también en
+     ese catch.
+  3. El % de IGV quedaba hardcodeado en 18% para TODOS los ítems,
+     incluso exonerados/inafectos (con `igv=0` pero `porcentajeIgv=18`
+     en el XML) — inconsistencia que SUNAT puede rechazar. Corregido
+     y verificado sin red (ítem gravado → 18%, exonerado → 0%).
+  4. Errores al subir XML/CDR a Storage se descartaban en silencio —
+     un comprobante podía quedar "aceptado" por SUNAT con el archivo
+     legal perdido y cero señal de que pasó. Ahora se loguea y se
+     agrega a `emision_error` (con lo que trae la variable, no lo
+     pisa).
+  5. El estado "enviando" no tenía ninguna forma de recuperarse si el
+     proceso se cortaba a mitad de la llamada (ej. timeout de
+     plataforma) — ni reintento automático ni botón en la UI. Se
+     agregó el botón "Reintentar emisión" también para ese estado
+     (seguro por la idempotencia de `codigoUnico`).
+  6. Duplicación menor: `transaccionAComprobante` reimplementaba la
+     regla "factura exige RUC" en vez de reusar
+     `documentoValidoParaFactura` de `catalogos.ts`. Corregido.
+  Verificado después de cada fix: typecheck limpio, 161/161 unit +
+  9/9 tools, lint PHP limpio, `npm run build` compila. Próximo
+  check-in: mismo criterio que ayer — sin deploy, no avanzar a
+  Días 7-8; con deploy, verificar el round-trip real (y este
+  code-review demuestra por qué esa verificación real importa más que
+  seguir sumando código).
