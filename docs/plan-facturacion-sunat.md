@@ -394,3 +394,35 @@ bloqueó, próximo paso.)
   Días 7-8; con deploy, verificar el round-trip real (y este
   code-review demuestra por qué esa verificación real importa más que
   seguir sumando código).
+- **2026-08-30 (check-in automático)**: deploy sigue pendiente (0
+  servicios, sin commits nuevos). Corrí `/security-review` sobre todo
+  el diff de la rama (Días 1-6) — foco en manejo de credenciales
+  SUNAT, autorización de los server actions nuevos y el límite
+  Next.js↔microservicio. Sin hallazgos de confianza ≥8/10: la
+  autorización real la hace RLS (no el código del action) en los
+  cuatro puntos sensibles (`saveSunatCredentials`, `updateFiscalData`,
+  `emitirComprobante`, `consultarComprobante`) — verificado que
+  `createClient()` usa la clave publishable + sesión del usuario, no
+  `service_role`, y que `organization_sunat_credentials` tiene las 4
+  policies admin-only. Cifrado, ausencia de SQL dinámico, ausencia de
+  `dangerouslySetInnerHTML` — todo limpio. Detalle completo en el
+  chat de esa fecha (no se repite acá). Próximo: mismo criterio, sin
+  deploy no avanzar a Días 7-8.
+- **2026-08-31 (check-in automático)**: deploy sigue pendiente (0
+  servicios). El Día 5 (notas de crédito) solo tenía verificación de
+  "el objeto PHP se arma sin tirar excepción" — a diferencia de
+  factura/boleta (Días 2/4), nunca se comprobó que produzca un XML
+  UBL 2.1 firmado válido de punta a punta. Se cerró esa brecha hoy:
+  se armó y firmó una nota de crédito, una comunicación de baja y un
+  resumen de boleta reales — no solo "el objeto PHP se construye",
+  sino el XML UBL 2.1 final producido por `See::getXmlSigned()`
+  (firma real incluida, `ds:SignatureValue` presente en las tres).
+  Confirmado en el XML de la nota: `<cbc:ReferenceID>F001-00000001</cbc:ReferenceID>`,
+  `<cbc:ResponseCode>06</cbc:ResponseCode>`,
+  `<cbc:Description>Devolución total</cbc:Description>` — la
+  referencia a la factura original y el motivo quedan exactamente
+  como se armaron. Con esto los Días 2, 4 y 5 quedan en el mismo
+  nivel de verificación (XML firmado real) — solo el round-trip
+  contra SUNAT sigue pendiente del deploy, igual en los tres.
+  Próximo check-in: mismo criterio — sin deploy, no avanzar a
+  Días 7-8.
