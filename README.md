@@ -26,6 +26,12 @@ paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
 - **Donde estés**: canal de Telegram con el mismo agente, Gmail y Google Calendar por usuario.
 - **Panel de control maestro** para el super-admin: aprobación de owners, vistas por rol y excepciones por usuario.
 
+## 📸 Capturas
+
+> El resto de pantallas necesita la base de Supabase del proyecto; esta captura se tomó sin conectarla.
+
+<p align="center"><img src="docs/readme/login.png" alt="Pantalla de acceso con el tema visual Núcleo" width="100%"></p>
+
 ## 🧭 Cómo funciona
 
 <p align="center"><img src="docs/readme/arquitectura.svg" alt="Cómo funciona Empresa AI" width="100%"></p>
