@@ -1,8 +1,44 @@
+<p align="center"><img src="docs/readme/banner.svg" alt="Empresa AI" width="100%"></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Next.js-14-000000?logo=nextdotjs&logoColor=white" alt="Next.js 14">
+  <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Supabase-Postgres%20%2B%20RLS-3ECF8E?logo=supabase&logoColor=white" alt="Supabase">
+  <img src="https://img.shields.io/badge/pgvector-b%C3%BAsqueda%20sem%C3%A1ntica-336791?logo=postgresql&logoColor=white" alt="pgvector">
+  <img src="https://img.shields.io/badge/Telegram-Bot%20API-26A5E4?logo=telegram&logoColor=white" alt="Telegram">
+  <img src="https://img.shields.io/badge/avance-29%20de%2040%20puntos-F59E0B" alt="Avance 29 de 40">
+</p>
+
 # Empresa AI — Plataforma empresarial AI-native
 
 Construido a partir de `especificacion_plataforma_empresarial_ai.md`.
 El documento exige trabajar por fases (sección 50) — este repo avanza
 paso a paso siguiendo el "Orden de implementación recomendado" (sección 49).
+
+## ✨ Bondades
+
+- **Gestionar el negocio conversando**: por texto o voz, el agente registra ventas, gastos, pagos e inventario usando 13 herramientas reales, y pide confirmación antes de ejecutar.
+- **Lee tus comprobantes**: OCR/visión con failover entre 3 proveedores, RUC incluido, y detección de duplicados por proveedor, monto, fecha y hash.
+- **Encuentra por significado**: búsqueda semántica en documentos con embeddings y `pgvector`.
+- **Multi-empresa segura**: organizaciones, roles (owner, admin, manager, accountant, employee, viewer) y RLS en cada tabla; documentos con signed URLs de 5 minutos.
+- **Todo queda auditado**: registro de cambios y patrón reusable de tablas de negocio.
+- **Ve cómo va**: dashboard con KPIs y tendencias, reportes con narrativa y alertas financieras priorizadas.
+- **Donde estés**: canal de Telegram con el mismo agente, Gmail y Google Calendar por usuario.
+- **Panel de control maestro** para el super-admin: aprobación de owners, vistas por rol y excepciones por usuario.
+
+## 📸 Capturas
+
+> El resto de pantallas necesita la base de Supabase del proyecto; esta captura se tomó sin conectarla.
+
+<p align="center"><img src="docs/readme/login.png" alt="Pantalla de acceso con el tema visual Núcleo" width="100%"></p>
+
+## 🧭 Cómo funciona
+
+<p align="center"><img src="docs/readme/arquitectura.svg" alt="Cómo funciona Empresa AI" width="100%"></p>
+
+> Avance detallado en el [Checklist consolidado](#checklist-consolidado) · Para correrlo: [Instalar y correr](#instalar-y-correr).
+
+---
 
 ## Estado actual: Control maestro de plataforma (super-admin)
 
